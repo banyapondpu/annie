@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { drawHeart, makeCharacter, makePortrait, paintBackdrop } from '../art.js'
+import { drawHeart, makePortrait, makeTraveler, paintBooth, paintCounter } from '../art.js'
 import { createAudio } from '../audio.js'
 import {
   PROBLEM_COPY,
@@ -19,8 +19,9 @@ import {
 import { COL, FONT, text } from '../ui.js'
 
 const CARD_X = 360
-const CARD_Y = 920
-const CHAR_Y = -490
+const CARD_Y = 988
+const ACTOR_X = 400
+const ACTOR_Y = 404
 
 const GOOD_IN = ['WELCOME!', 'COME IN!', 'YAY!']
 const GOOD_OUT = ['CAUGHT!', 'NOPE!', 'BUSTED!']
@@ -66,7 +67,9 @@ export class PlayScene extends Phaser.Scene {
     }
 
     const bg = this.add.graphics().setDepth(0)
-    paintBackdrop(bg)
+    paintBooth(bg)
+    const counter = this.add.graphics().setDepth(4)
+    paintCounter(counter)
     this.buildDressing()
     this.buildHud()
     this.buildFooter()
@@ -88,17 +91,17 @@ export class PlayScene extends Phaser.Scene {
       })
     }
 
-    this.events.once('shutdown', () => this.tweens.killAll())
+    this.events.once('shutdown', () => {
+      this.tweens.killAll()
+      this.actor?.stopIdle()
+    })
     this.beginDay()
   }
 
   buildDressing() {
-    const sign = this.add.graphics().setDepth(2)
-    sign.fillStyle(COL.navy, 1)
-    sign.fillRoundedRect(175, 198, 370, 56, 16)
-    text(this, 360, 226, 'GOOF GATE', 28, COL.creamCss).setDepth(3)
+    text(this, 360, 193, 'GOOF GATE', 20, COL.creamCss).setDepth(5)
 
-    this.calendar = this.add.container(628, 430).setDepth(2)
+    this.calendar = this.add.container(630, 360).setDepth(2)
     const cal = this.add.graphics()
     cal.fillStyle(COL.ink, 1)
     cal.fillRoundedRect(-54, -74, 108, 148, 14)
@@ -116,7 +119,7 @@ export class PlayScene extends Phaser.Scene {
 
   layoutPoster() {
     if (this.poster) this.poster.destroy(true)
-    const root = this.add.container(100, 430).setDepth(2)
+    const root = this.add.container(112, 310).setDepth(2)
     const g = this.add.graphics()
     if (this.rules.checkCountry) {
       g.fillStyle(COL.red, 1)
@@ -162,15 +165,15 @@ export class PlayScene extends Phaser.Scene {
   }
 
   buildFooter() {
-    this.denyLegend = text(this, 36, 1236, '← DENY', 26, COL.redCss, { originX: 0 }).setDepth(12)
-    this.approveLegend = text(this, 684, 1236, 'APPROVE →', 26, COL.greenCss, { originX: 1 }).setDepth(12)
-    this.coachText = text(this, 360, 1230, '', 24, COL.inkCss, {
+    this.denyLegend = text(this, 36, 1248, '← DENY', 26, COL.redCss, { originX: 0 }).setDepth(12)
+    this.approveLegend = text(this, 684, 1248, 'APPROVE →', 26, COL.greenCss, { originX: 1 }).setDepth(12)
+    this.coachText = text(this, 360, 1242, '', 24, COL.inkCss, {
       wrap: 640,
       stroke: COL.creamCss,
       strokeWidth: 6,
     }).setDepth(12)
 
-    this.hintBtn = this.add.container(360, 1236).setDepth(13)
+    this.hintBtn = this.add.container(360, 1248).setDepth(13)
     const hintBg = this.add.graphics()
     hintBg.fillStyle(COL.gold, 1)
     hintBg.fillRoundedRect(-70, -24, 140, 48, 24)
@@ -304,27 +307,39 @@ export class PlayScene extends Phaser.Scene {
 
   spawn(person) {
     this.clearCard()
+    this.dismissTraveler(true)
+    if (this.bigStamp) {
+      this.bigStamp.destroy()
+      this.bigStamp = null
+    }
     this.person = person
     this.flags = new Set()
     this.fieldRects = {}
-    const card = this.add.container(CARD_X, CARD_Y).setDepth(5)
+    const card = this.add.container(CARD_X, CARD_Y).setDepth(6)
     this.card = card
 
-    const actor = makeCharacter(this, person.traits, person.name, 0, CHAR_Y, 1)
-    card.add(actor)
+    const actor = makeTraveler(this, person.traits, person.name, ACTOR_X, ACTOR_Y + 230, 1.08)
+    actor.root.setDepth(3)
+    const windowMask = this.make.graphics({ add: false })
+    windowMask.fillStyle(0xffffff, 1)
+    windowMask.fillRect(48, 208, 624, 360)
+    actor.root.setMask(windowMask.createGeometryMask())
+    actor.maskGraphics = windowMask
+    this.actor = actor
     this.tweens.add({
-      targets: actor,
-      y: CHAR_Y - 10,
+      targets: actor.root,
+      y: ACTOR_Y,
       duration: 780,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
+      ease: 'Sine.easeOut',
+      onComplete: () => {
+        if (this.actor === actor) actor.startIdle()
+      },
     })
 
     this.buildPassport(person)
 
-    this.washBad = this.add.rectangle(0, -80, 700, 920, COL.red, 1).setAlpha(0)
-    this.washGood = this.add.rectangle(0, -80, 700, 920, COL.green, 1).setAlpha(0)
+    this.washBad = this.add.rectangle(0, 10, 620, 400, COL.red, 1).setAlpha(0)
+    this.washGood = this.add.rectangle(0, 10, 620, 400, COL.green, 1).setAlpha(0)
     card.add([this.washBad, this.washGood])
 
     this.markG = this.add.graphics()
@@ -338,21 +353,21 @@ export class PlayScene extends Phaser.Scene {
   buildPassport(person) {
     const g = this.add.graphics()
     g.fillStyle(COL.ink, 0.14)
-    g.fillRoundedRect(-308, -240, 640, 510, 32)
+    g.fillRoundedRect(-300, -178, 616, 392, 28)
     g.fillStyle(COL.ink, 1)
-    g.fillRoundedRect(-326, -258, 652, 516, 34)
+    g.fillRoundedRect(-314, -192, 628, 404, 30)
     g.fillStyle(COL.cream, 1)
-    g.fillRoundedRect(-320, -252, 640, 504, 30)
+    g.fillRoundedRect(-308, -186, 616, 392, 26)
     g.fillStyle(COL.navy, 1)
-    g.fillRoundedRect(-320, -252, 640, 78, { tl: 30, tr: 30, bl: 0, br: 0 })
+    g.fillRoundedRect(-308, -186, 616, 64, { tl: 26, tr: 26, bl: 0, br: 0 })
 
     const plates = {
-      photo: { x: -296, y: -156, w: 156, h: 184 },
-      name: { x: -124, y: -156, w: 400, h: 84 },
-      country: { x: -124, y: -62, w: 400, h: 86 },
-      expiry: { x: -296, y: 38, w: 286, h: 92 },
-      purpose: { x: 6, y: 38, w: 270, h: 92 },
-      stamp: { x: -296, y: 144, w: 572, h: 96 },
+      photo: { x: -286, y: -108, w: 128, h: 150 },
+      name: { x: -144, y: -108, w: 412, h: 70 },
+      country: { x: -144, y: -30, w: 412, h: 68 },
+      expiry: { x: -286, y: 48, w: 276, h: 70 },
+      purpose: { x: 4, y: 48, w: 264, h: 70 },
+      stamp: { x: -286, y: 126, w: 554, h: 68 },
     }
     this.fieldRects = plates
     for (const id of ['name', 'country', 'expiry', 'purpose', 'stamp']) {
@@ -377,30 +392,30 @@ export class PlayScene extends Phaser.Scene {
       this.card.add(text(this, x, y, value, size, COL.inkCss, { originX: 0, originY: 0.5 }))
     }
 
-    this.card.add(text(this, -296, -214, 'PASSPORT', 30, COL.creamCss, { originX: 0 }))
-    this.card.add(text(this, 292, -214, serialOf(person.name), 18, '#FFE08A', { originX: 1, weight: '500' }))
+    this.card.add(text(this, -286, -154, 'PASSPORT', 26, COL.creamCss, { originX: 0 }))
+    this.card.add(text(this, 286, -154, serialOf(person.name), 16, '#FFE08A', { originX: 1, weight: '500' }))
 
-    addLabel(-106, -136, 'NAME')
-    addValue(-106, -104, person.docName, person.docName.length > 14 ? 22 : 28)
-    addLabel(-106, -42, 'COUNTRY')
-    addValue(-106, -12, person.country, 28)
-    addLabel(-278, 58, 'EXPIRES')
-    addValue(-278, 96, person.expiryLabel, 26)
-    addLabel(24, 58, 'PURPOSE')
-    addValue(24, 96, person.purpose, 26)
-    addLabel(-278, 164, 'ENTRY STAMP')
+    addLabel(-128, -90, 'NAME')
+    addValue(-128, -64, person.docName, person.docName.length > 14 ? 20 : 24)
+    addLabel(-128, -12, 'COUNTRY')
+    addValue(-128, 12, person.country, 24)
+    addLabel(-270, 64, 'EXPIRES')
+    addValue(-270, 92, person.expiryLabel, 22)
+    addLabel(20, 64, 'PURPOSE')
+    addValue(20, 92, person.purpose, 22)
+    addLabel(-270, 142, 'ENTRY STAMP')
 
     if (person.hasStamp) {
       const stamp = this.add.graphics()
-      stamp.lineStyle(5, COL.navy, 1)
-      stamp.strokeCircle(40, 196, 28)
+      stamp.lineStyle(4, COL.navy, 1)
+      stamp.strokeCircle(20, 164, 20)
       stamp.lineStyle(2, COL.navy, 1)
-      stamp.strokeCircle(40, 196, 20)
-      const ink = text(this, 40, 196, 'IN', 18, COL.navyCss)
+      stamp.strokeCircle(20, 164, 14)
+      const ink = text(this, 20, 164, 'IN', 14, COL.navyCss)
       ink.setAngle(-14)
       this.card.add([stamp, ink])
     } else {
-      this.card.add(text(this, 40, 198, 'blank', 26, COL.mutedCss, { weight: '500' }))
+      this.card.add(text(this, 20, 164, 'blank', 22, COL.mutedCss, { weight: '500' }))
     }
   }
 
@@ -424,7 +439,7 @@ export class PlayScene extends Phaser.Scene {
   slamStamp(approve) {
     if (this.bigStamp) this.bigStamp.destroy(true)
     const stamp = this.makeStamp(approve ? 'APPROVED' : 'DENIED', approve ? COL.green : COL.red)
-    stamp.setPosition(360, 780)
+    stamp.setPosition(360, 960)
     stamp.setDepth(32)
     stamp.setAlpha(1)
     stamp.setScale(1.65)
@@ -437,14 +452,49 @@ export class PlayScene extends Phaser.Scene {
       duration: 280,
       ease: 'Back.easeOut',
     })
-    this.time.delayedCall(860, () => {
-      if (!stamp.scene) return
-      this.tweens.add({
-        targets: stamp,
-        alpha: 0,
-        duration: 160,
-        onComplete: () => stamp.destroy(),
-      })
+    this.tweens.add({
+      targets: stamp,
+      alpha: 0,
+      delay: 760,
+      duration: 160,
+      onComplete: () => stamp.destroy(),
+    })
+  }
+
+  dismissTraveler(immediate = false) {
+    const actor = this.actor
+    if (!actor) return
+    this.actor = null
+    if (immediate) actor.destroy()
+  }
+
+  exitTraveler(approve, correct) {
+    const actor = this.actor
+    if (!actor) return
+    this.actor = null
+    actor.stopIdle()
+    const mood = approve ? (correct ? 'happy' : 'smug') : correct ? 'sad' : 'hurt'
+    actor.showMood(mood)
+    const dir = approve ? 1 : -1
+    this.tweens.add({
+      targets: actor.root,
+      y: actor.root.y - (approve ? 18 : 0),
+      duration: 160,
+      ease: 'Quad.easeOut',
+      yoyo: true,
+      onComplete: () => {
+        if (!actor.root.scene) return
+        this.tweens.add({
+          targets: actor.root,
+          x: actor.root.x + dir * 620,
+          y: actor.root.y + (approve ? -24 : 36),
+          angle: approve ? 0 : dir * -4,
+          delay: 220,
+          duration: 480,
+          ease: 'Cubic.easeIn',
+          onComplete: () => actor.destroy(),
+        })
+      },
     })
   }
 
@@ -686,6 +736,7 @@ export class PlayScene extends Phaser.Scene {
     this.dragId = null
     this.washGood.setAlpha(0)
     this.washBad.setAlpha(0)
+    this.exitTraveler(approve, correct)
 
     const stamp = approve ? this.stampYes : this.stampNo
     const other = approve ? this.stampNo : this.stampYes
@@ -699,6 +750,21 @@ export class PlayScene extends Phaser.Scene {
       angle: approve ? 5 : -5,
       duration: 180,
       ease: 'Back.easeOut',
+      onComplete: () => {
+        if (!this.card || this.mode !== 'resolve') return
+        this.tweens.add({
+          targets: this.card,
+          x: CARD_X + (approve ? 980 : -980),
+          angle: approve ? 18 : -18,
+          delay: 460,
+          duration: 360,
+          ease: 'Cubic.easeIn',
+          onComplete: () => {
+            this.clearCard()
+            this.afterResolve()
+          },
+        })
+      },
     })
 
     if (problems.length) this.flashField(problems[0])
@@ -737,21 +803,6 @@ export class PlayScene extends Phaser.Scene {
       this.showToast('OOPS!', sub, 'bad')
     }
     this.refreshHud()
-
-    this.time.delayedCall(720, () => {
-      if (!this.card || this.mode !== 'resolve') return
-      this.tweens.add({
-        targets: this.card,
-        x: CARD_X + (approve ? 980 : -980),
-        angle: approve ? 18 : -18,
-        duration: 360,
-        ease: 'Cubic.easeIn',
-        onComplete: () => {
-          this.clearCard()
-          this.afterResolve()
-        },
-      })
-    })
   }
 
   afterResolve() {
@@ -836,7 +887,7 @@ export class PlayScene extends Phaser.Scene {
     this.hideToast()
     const titleColor = tone === 'good' ? COL.greenCss : COL.redCss
     const subColor = tone === 'good' ? COL.inkCss : tone === 'deny' ? COL.redCss : COL.redCss
-    const root = this.add.container(360, 330).setDepth(26).setScale(0.7)
+    const root = this.add.container(360, 700).setDepth(26).setScale(0.7)
     root.add(text(this, 0, 0, title, 48, titleColor, { stroke: COL.creamCss, strokeWidth: 8 }))
     root.add(
       text(this, 0, 54, sub, 26, subColor, {
@@ -1004,6 +1055,7 @@ export class PlayScene extends Phaser.Scene {
     this.refreshHud()
     this.audio.day()
     this.clearCard()
+    this.dismissTraveler(true)
     const slips = this.mistakesThisDay
     this.showModal(
       {

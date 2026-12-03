@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { createAudio } from '../audio.js'
-import { makeCharacter, paintBackdrop } from '../art.js'
+import { makeTraveler, paintBackdrop } from '../art.js'
 import { formatScore, readBest } from '../logic.js'
 import { COL, text } from '../ui.js'
 
@@ -82,17 +82,25 @@ export class TitleScene extends Phaser.Scene {
     please.setAngle(-3)
     text(this, 360, 470, 'a very serious border', 28, COL.inkCss)
 
+    const counter = this.add.graphics().setDepth(2)
     CAST.forEach((person, i) => {
-      const actor = makeCharacter(this, person.traits, person.name, 140 + i * 220, 700, 0.62)
+      const actor = makeTraveler(this, person.traits, person.name, 140 + i * 220, 690, 0.58)
+      actor.startIdle()
       this.tweens.add({
-        targets: actor,
-        y: 688,
-        duration: 700 + i * 120,
+        targets: actor.root,
+        y: 678,
+        duration: 800 + i * 140,
         yoyo: true,
         repeat: -1,
         ease: 'Sine.easeInOut',
       })
     })
+    counter.fillStyle(0xc47e2a, 1)
+    counter.fillRect(0, 760, 720, 28)
+    counter.fillStyle(0xe7a23a, 1)
+    counter.fillRect(0, 788, 720, 70)
+    counter.fillStyle(0xf0c16a, 1)
+    counter.fillRect(0, 788, 720, 12)
 
     const deny = text(this, 180, 980, '←  DENY', 32, COL.redCss)
     const ok = text(this, 540, 980, 'APPROVE  →', 32, COL.greenCss)
