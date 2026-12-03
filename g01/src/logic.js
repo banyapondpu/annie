@@ -36,22 +36,22 @@ export const PURPOSES = [
 ]
 
 export const SKINS = [0xffe0cc, 0xf6c7a1, 0xe0b07a, 0xc48a5a, 0x8d5a3c, 0xffd0e0]
-export const HAIR_COLORS = [0x2b2118, 0x6b3a2a, 0xe6b15a, 0x3e2f5b, 0x4a3728, 0xc47a3a]
-export const BODY_COLORS = [0x3d7eff, 0x2ec4b6, 0xffb703, 0x7b61ff, 0x2a9d8f, 0xf4a261, 0x577590, 0x90be6d, 0x43aa8b, 0x5e60ce]
-export const HAT_COLORS = [0x7b61ff, 0x2ec4b6, 0xffb703, 0x3d7eff, 0xf4a261, 0x90be6d, 0x577590, 0xff8ec7]
+export const HAIR_COLORS = [0x2b2118, 0xff7a1a, 0xe23e8c, 0x7b3ff0, 0x1f6f8b, 0x243056, 0xf2c14e, 0xff5c33, 0xc23b6e]
+export const BODY_COLORS = [0x3d7eff, 0x14c8b8, 0x7b3ff0, 0xff7a1a, 0xe23e8c, 0x243056, 0xf2c14e, 0x2ec4b6]
+export const HAT_COLORS = [0x7b3ff0, 0x14c8b8, 0xff7a1a, 0x3d7eff, 0xf2c14e, 0xe23e8c, 0x243056, 0xff8ec7]
 export const EYE_COLORS = [0x3d2b1f, 0x2e6bff, 0x2e8b57, 0x6c4ab6, 0x1f6f8b]
 export const ACCENTS = [0xffe08a, 0xffffff, 0xbde0fe, 0xcdb4db, 0x95d5b2]
 
-const HEADS = ['round', 'wide', 'tall']
-const EYES = ['dot', 'big', 'sleepy', 'star', 'happy']
-const MOUTHS = ['smile', 'open', 'teeth', 'cat', 'o', 'wavy']
-const HATS = ['none', 'beanie', 'tophat', 'flower', 'prop', 'crown', 'beret', 'cap']
-const HAIRS = ['none', 'bob', 'spikes', 'puff', 'bangs', 'bun']
-const GLASSES = ['none', 'round', 'sun']
-const EXTRAS = ['none', 'mustache', 'blush', 'both']
-const BODY_STYLES = ['plain', 'dots', 'buttons', 'overalls']
+const EYES = ['dot', 'oval']
+const MOUTHS = ['grin', 'pursed', 'smile']
+const HATS = ['none', 'beanie', 'fedora', 'police', 'cap']
+const HAIRS = ['bald', 'bob', 'bun', 'afro', 'curly', 'mohawk', 'bangs']
+const GLASSES = ['none', 'round', 'square', 'sun']
+const BEARDS = ['none', 'none', 'full', 'goatee']
+const BODY_STYLES = ['plain', 'dots', 'buttons']
 
 export const PROBLEM_COPY = {
+  alien: 'Disguise popped!',
   expiry: 'That date is old!',
   name: 'Name does not match!',
   country: 'That country is banned!',
@@ -92,16 +92,18 @@ export function randomTraits(rng) {
     body: pick(BODY_COLORS, rng),
     bodyStyle: pick(BODY_STYLES, rng),
     accent: pick(ACCENTS, rng),
-    head: pick(HEADS, rng),
-    eye: pick(EYES, rng),
-    eyeColor: pick(EYE_COLORS, rng),
+    eyes: pick(EYES, rng),
     mouth: pick(MOUTHS, rng),
     hat: pick(HATS, rng),
     hatColor: pick(HAT_COLORS, rng),
     hair: pick(HAIRS, rng),
     hairColor: pick(HAIR_COLORS, rng),
     glasses: pick(GLASSES, rng),
-    extra: pick(EXTRAS, rng),
+    beard: pick(BEARDS, rng),
+    mustache: rng() < 0.28,
+    freckles: rng() < 0.35,
+    earring: rng() < 0.3,
+    blush: true,
   }
 }
 
@@ -113,11 +115,10 @@ export function traitsMatch(a, b) {
     a.hair === b.hair &&
     a.hairColor === b.hairColor &&
     a.glasses === b.glasses &&
-    a.eye === b.eye &&
-    a.eyeColor === b.eyeColor &&
-    a.extra === b.extra &&
-    a.head === b.head &&
-    a.mouth === b.mouth
+    a.eyes === b.eyes &&
+    a.mouth === b.mouth &&
+    a.beard === b.beard &&
+    a.body === b.body
   )
 }
 
@@ -135,6 +136,8 @@ export function rulesForDay(day, seed = 1) {
     checkPhoto: d >= 4,
     checkStamp: d >= 5,
     checkPurpose: d >= 6,
+    checkAlien: d >= 3,
+    alienChance: d >= 3 ? Math.min(0.4, 0.22 + (d - 3) * 0.04) : 0,
     allowedPurposes,
     seconds: Math.max(24, 36 - (d - 1) * 2),
     badChance: Math.min(0.72, 0.42 + (d - 1) * 0.05),
@@ -177,6 +180,8 @@ export function makeCleanPerson(rules, rng = Math.random) {
     expiryLabel: formatDate(expiry),
     hasStamp: true,
     problem: null,
+    alien: false,
+    tells: [],
   }
 }
 
@@ -208,8 +213,9 @@ export function injectProblem(person, type, rules, rng = Math.random) {
     photo.hat = pick(HATS.filter((h) => h !== photo.hat), rng)
     photo.hatColor = pick(HAT_COLORS.filter((c) => c !== photo.hatColor), rng)
     photo.skin = pick(SKINS.filter((c) => c !== photo.skin), rng)
-    photo.glasses = photo.glasses === 'none' ? 'sun' : 'none'
-    if (rng() < 0.5) photo.hair = pick(HAIRS.filter((h) => h !== photo.hair), rng)
+    photo.glasses = photo.glasses === 'none' ? 'square' : 'none'
+    photo.hair = pick(HAIRS.filter((h) => h !== photo.hair), rng)
+    photo.beard = photo.beard === 'full' ? 'none' : 'full'
     next.photoTraits = photo
   } else if (type === 'stamp') {
     next.hasStamp = false
@@ -220,11 +226,42 @@ export function injectProblem(person, type, rules, rng = Math.random) {
   return next
 }
 
+const ALIEN_TELLS = ['neck', 'antenna', 'thirdEye', 'grin', 'hands', 'finger', 'shadow', 'glitch', 'planet', 'symbols']
+
+export function disguiseAlien(person, rules, rng = Math.random) {
+  const pool = ALIEN_TELLS.filter((tell) => tell !== 'symbols' || !rules.checkPurpose)
+  const first = pick(pool, rng)
+  let second = null
+  if (rng() < 0.65) {
+    const rest = pool.filter((tell) => tell !== first)
+    second = pick(rest, rng)
+  }
+  const tells = second ? [first, second] : [first]
+  const next = {
+    ...person,
+    traits: { ...person.traits },
+    photoTraits: { ...person.photoTraits },
+    tells,
+    alien: true,
+    problem: person.problem || 'alien',
+  }
+  if (tells.includes('planet')) {
+    next.country = 'Planet Zorp'
+    if (next.problem === 'country') next.problem = 'alien'
+  }
+  if (tells.includes('symbols')) next.purpose = '✧ ZORP ✧'
+  if (tells.includes('grin')) next.traits = { ...next.traits, mouth: 'grin' }
+  return next
+}
+
 export function buildTraveler(rules, rng = Math.random) {
-  const clean = makeCleanPerson(rules, rng)
-  if (rng() >= rules.badChance) return clean
-  const type = pick(activeProblems(rules), rng)
-  return injectProblem(clean, type, rules, rng)
+  let person = makeCleanPerson(rules, rng)
+  if (rng() < rules.badChance) {
+    const type = pick(activeProblems(rules), rng)
+    person = injectProblem(person, type, rules, rng)
+  }
+  if (rules.checkAlien && rng() < rules.alienChance) person = disguiseAlien(person, rules, rng)
+  return person
 }
 
 export function problemsOf(person, rules) {
@@ -235,6 +272,7 @@ export function problemsOf(person, rules) {
   if (rules.checkPhoto && !traitsMatch(person.traits, person.photoTraits)) problems.push('photo')
   if (rules.checkStamp && !person.hasStamp) problems.push('stamp')
   if (rules.checkPurpose && !rules.allowedPurposes.includes(person.purpose)) problems.push('purpose')
+  if (rules.checkAlien && person.alien) problems.push('alien')
   return problems
 }
 
@@ -249,20 +287,21 @@ export function tutorialPerson(step) {
   const person = makeCleanPerson(rules, rng)
   person.traits = {
     ...person.traits,
-    skin: 0xf6c7a1,
-    body: 0x7b61ff,
+    skin: 0xf2c09a,
+    body: 0x14c8b8,
     bodyStyle: 'dots',
-    accent: 0xffe08a,
-    head: 'round',
-    eye: 'big',
-    eyeColor: 0x2e6bff,
-    mouth: 'smile',
-    hat: 'prop',
-    hatColor: 0xffb703,
-    hair: 'puff',
-    hairColor: 0x6b3a2a,
+    accent: 0xf2c14e,
+    eyes: 'dot',
+    mouth: 'grin',
+    hat: 'beanie',
+    hatColor: 0xff7a1a,
+    hair: 'bob',
+    hairColor: 0xe23e8c,
     glasses: 'round',
-    extra: 'blush',
+    beard: 'none',
+    freckles: true,
+    mustache: false,
+    earring: true,
   }
   person.photoTraits = { ...person.traits }
   person.hasStamp = true
@@ -286,13 +325,16 @@ export function tutorialPerson(step) {
     person.purpose = 'Tourism'
     person.traits = {
       ...person.traits,
-      hat: 'crown',
-      hatColor: 0xffb703,
+      hat: 'fedora',
+      hatColor: 0x243056,
       body: 0x3d7eff,
-      mouth: 'open',
-      extra: 'mustache',
-      hair: 'spikes',
+      mouth: 'grin',
+      hair: 'bald',
       hairColor: 0x2b2118,
+      beard: 'full',
+      mustache: true,
+      glasses: 'square',
+      freckles: false,
     }
     person.photoTraits = { ...person.traits }
     return injectProblem(person, 'expiry', rules, rng)
@@ -304,17 +346,20 @@ export function tutorialPerson(step) {
   person.purpose = 'Parade'
   person.traits = {
     ...person.traits,
-    hat: 'flower',
-    hatColor: 0xff8ec7,
-    hair: 'bun',
-    hairColor: 0xe6b15a,
-    body: 0x2ec4b6,
-    bodyStyle: 'buttons',
-    eye: 'star',
+    hat: 'police',
+    hatColor: 0x243056,
+    hair: 'afro',
+    hairColor: 0x7b3ff0,
+    body: 0xff7a1a,
+    bodyStyle: 'plain',
+    eyes: 'oval',
     glasses: 'none',
-    extra: 'both',
-    mouth: 'teeth',
+    mouth: 'pursed',
     skin: 0xffe0cc,
+    beard: 'none',
+    mustache: false,
+    freckles: true,
+    earring: true,
   }
   person.photoTraits = { ...person.traits }
   person.expiry = shiftDate(TODAY, 46)
@@ -326,6 +371,7 @@ export function tutorialPerson(step) {
 export function rulePills(rules) {
   const pills = [{ text: 'VALID DATE', hot: false }]
   if (rules.checkName) pills.push({ text: 'NAME MATCH', hot: false })
+  if (rules.checkAlien) pills.push({ text: 'SPOT ALIENS', alien: true })
   if (rules.checkCountry) pills.push({ text: `NO ${rules.bannedCountry.toUpperCase()}`, hot: true })
   if (rules.checkPhoto) pills.push({ text: 'MATCH PHOTO', hot: false })
   if (rules.checkStamp) pills.push({ text: 'NEED STAMP', hot: false })
@@ -352,10 +398,10 @@ export function introFor(rules) {
   }
   if (rules.day === 3) {
     return {
-      kicker: 'NEW RULE',
-      title: 'Country ban',
-      body: `Nobody from ${rules.bannedCountry}\ngets through today.`,
-      button: 'GOT IT',
+      kicker: 'WARNING',
+      title: 'Aliens inbound',
+      body: 'Aliens are hiding among the travelers.\nLook for anomalies!\n\nAlso banned today:\n' + rules.bannedCountry,
+      button: "I'LL LOOK",
     }
   }
   if (rules.day === 4) {

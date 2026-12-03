@@ -1,4 +1,29 @@
+import { paintBust, makeTraveler } from './flat.js'
+
+export { makeTraveler }
+
+export function drawHeart(g, x, y, s, color) {
+  g.fillStyle(color, 1)
+  g.fillCircle(x - s * 0.3, y - s * 0.12, s * 0.4)
+  g.fillCircle(x + s * 0.3, y - s * 0.12, s * 0.4)
+  g.beginPath()
+  g.moveTo(x - s * 0.66, y + 1)
+  g.lineTo(x + s * 0.66, y + 1)
+  g.lineTo(x, y + s * 0.86)
+  g.closePath()
+  g.fillPath()
+  g.fillStyle(0xffffff, 0.35)
+  g.fillCircle(x - s * 0.38, y - s * 0.22, s * 0.12)
+}
+
 const INK = 0x2a2340
+
+function darken(hex, amt) {
+  const r = Math.max(0, Math.min(255, ((hex >> 16) & 255) + amt))
+  const gch = Math.max(0, Math.min(255, ((hex >> 8) & 255) + amt))
+  const b = Math.max(0, Math.min(255, (hex & 255) + amt))
+  return (r << 16) | (gch << 8) | b
+}
 
 function lerpColor(a, b, t) {
   const ar = (a >> 16) & 255
@@ -233,362 +258,20 @@ function drawHairFront(g, t, cx, cy, hrX, hrY, s, w) {
   }
 }
 
-function metrics(t, s) {
-  return {
-    hrX: (t.head === 'wide' ? 68 : t.head === 'tall' ? 50 : 58) * s,
-    hrY: (t.head === 'wide' ? 50 : t.head === 'tall' ? 70 : 56) * s,
-    w: Math.max(2, 3.1 * s),
-  }
+export function makePortrait(scene, traits, w, h, tells = []) {
+  const rt = scene.make.renderTexture({ width: w, height: h, add: false })
+  const g = scene.make.graphics({ add: false })
+  g.fillStyle(0xd7eeff, 1)
+  g.fillRect(0, 0, w, h)
+  paintBust(g, { ...traits, tells }, w / 2, h * 0.4, h / 200, tells)
+  rt.draw(g)
+  g.destroy()
+  rt.setOrigin(0, 0)
+  return rt
 }
 
-function darken(hex, amt) {
-  const r = Math.max(0, Math.min(255, ((hex >> 16) & 255) + amt))
-  const g = Math.max(0, Math.min(255, ((hex >> 8) & 255) + amt))
-  const b = Math.max(0, Math.min(255, (hex & 255) + amt))
-  return (r << 16) | (g << 8) | b
-}
-
-function drawTorso(g, t, s) {
-  const w = Math.max(2, 3.1 * s)
-  const top = 48 * s
-  box(g, -78 * s, top, 156 * s, 150 * s, 36 * s, t.body, w)
-  g.fillStyle(darken(t.body, -28), 0.28)
-  g.fillEllipse(10 * s, top + 108 * s, 120 * s, 46 * s)
-  g.fillStyle(0xffffff, 0.22)
-  g.fillEllipse(-28 * s, top + 28 * s, 54 * s, 22 * s)
-  if (t.bodyStyle === 'dots') {
-    g.fillStyle(t.accent, 1)
-    for (const [dx, dy] of [
-      [-36, 78],
-      [0, 78],
-      [36, 78],
-      [-36, 112],
-      [0, 112],
-      [36, 112],
-    ]) {
-      g.fillCircle(dx * s, dy * s, 7 * s)
-    }
-  } else if (t.bodyStyle === 'buttons') {
-    g.fillStyle(0xfff6e4, 1)
-    g.fillCircle(0, 86 * s, 6.5 * s)
-    g.fillCircle(0, 112 * s, 6.5 * s)
-    g.fillCircle(0, 138 * s, 6.5 * s)
-  } else if (t.bodyStyle === 'overalls') {
-    g.fillStyle(t.accent, 1)
-    g.fillRoundedRect(-78 * s, 112 * s, 156 * s, 86 * s, { tl: 10 * s, tr: 10 * s, bl: 36 * s, br: 36 * s })
-    disc(g, -30 * s, 128 * s, 6 * s, 0xffb703, 0)
-    disc(g, 30 * s, 128 * s, 6 * s, 0xffb703, 0)
-  }
-  box(g, -16 * s, 36 * s, 32 * s, 28 * s, 8 * s, t.skin, 0)
-}
-
-function drawArm(g, t, s) {
-  const w = Math.max(2, 2.6 * s)
-  box(g, -12 * s, 0, 24 * s, 52 * s, 12 * s, t.body, w)
-  g.fillStyle(0xffffff, 0.2)
-  g.fillEllipse(-2 * s, 10 * s, 10 * s, 16 * s)
-  disc(g, 0, 58 * s, 13 * s, t.skin, w * 0.7)
-  g.fillStyle(0xffffff, 0.35)
-  g.fillCircle(-4 * s, 54 * s, 3.5 * s)
-}
-
-function drawFaceBits(g, t, s, mood) {
-  const { hrX, hrY, w } = metrics(t, s)
-  const eyeMood = mood === 'happy' || mood === 'smug' ? 'happy' : mood === 'sad' || mood === 'hurt' ? 'sad' : mood === 'shock' ? 'shock' : t.eye
-  const mouthMood = mood === 'happy' ? 'grin' : mood === 'smug' ? 'smug' : mood === 'sad' || mood === 'hurt' ? 'frown' : mood === 'shock' ? 'o' : t.mouth
-  if (mood !== 'idle') {
-    g.fillStyle(t.skin, 1)
-    g.fillEllipse(0, -2 * s, hrX * 1.35, 36 * s)
-    g.fillEllipse(0, 26 * s, 42 * s, 30 * s)
-  }
-  if (eyeMood === 'sad') {
-    strokeArc(g, -24 * s, 2 * s, 12 * s, Math.PI * 1.05, Math.PI * 1.9, Math.max(3, 4 * s))
-    strokeArc(g, 24 * s, 2 * s, 12 * s, Math.PI * 1.05, Math.PI * 1.9, Math.max(3, 4 * s))
-    g.lineStyle(Math.max(2, 3 * s), INK, 1)
-    g.beginPath()
-    g.moveTo(-36 * s, -16 * s)
-    g.lineTo(-14 * s, -10 * s)
-    g.moveTo(36 * s, -16 * s)
-    g.lineTo(14 * s, -10 * s)
-    g.strokePath()
-  } else if (eyeMood === 'shock') {
-    disc(g, -24 * s, -2 * s, 16 * s, 0xffffff, w * 0.55)
-    disc(g, 24 * s, -2 * s, 16 * s, 0xffffff, w * 0.55)
-    disc(g, -24 * s, -2 * s, 7 * s, t.eyeColor, 0)
-    disc(g, 24 * s, -2 * s, 7 * s, t.eyeColor, 0)
-  } else if (eyeMood === 'happy') {
-    strokeArc(g, -24 * s, 4 * s, 13 * s, Math.PI * 1.15, Math.PI * 1.85, Math.max(3, 4 * s))
-    strokeArc(g, 24 * s, 4 * s, 13 * s, Math.PI * 1.15, Math.PI * 1.85, Math.max(3, 4 * s))
-  } else {
-    drawEyes(g, { ...t, eye: eyeMood }, 0, 0, s, w)
-  }
-  if (mouthMood === 'grin') {
-    egg(g, 0, 26 * s, 36 * s, 26 * s, 0x3a2348, w * 0.45)
-    g.fillStyle(0xffffff, 1)
-    g.fillRoundedRect(-14 * s, 18 * s, 28 * s, 10 * s, 4 * s)
-    egg(g, 0, 32 * s, 16 * s, 8 * s, 0xff8ec7, 0)
-  } else if (mouthMood === 'smug') {
-    strokeArc(g, 4 * s, 16 * s, 14 * s, Math.PI * 0.05, Math.PI * 0.85, Math.max(3, 4 * s))
-    egg(g, 16 * s, 24 * s, 12 * s, 8 * s, 0xff8ec7, 0)
-  } else if (mouthMood === 'frown') {
-    strokeArc(g, 0, 34 * s, 14 * s, Math.PI * 1.15, Math.PI * 1.85, Math.max(3, 4 * s))
-  } else if (mouthMood === 'o') {
-    disc(g, 0, 26 * s, 10 * s, 0x3a2348, w * 0.4)
-  } else {
-    drawMouth(g, { ...t, mouth: mouthMood }, 0, 0, s, w)
-  }
-  if ((t.extra === 'mustache' || t.extra === 'both') && mood === 'idle') {
-    egg(g, -12 * s, 16 * s, 22 * s, 12 * s, t.hairColor, 0)
-    egg(g, 12 * s, 16 * s, 22 * s, 12 * s, t.hairColor, 0)
-  }
-  void hrY
-}
-
-function drawHeadShell(g, t, s, extras = true) {
-  const { hrX, hrY, w } = metrics(t, s)
-  drawHairBack(g, t, 0, 0, hrX, hrY, s, w)
-  disc(g, -hrX + 2 * s, 4 * s, 12 * s, t.skin, w * 0.55)
-  disc(g, hrX - 2 * s, 4 * s, 12 * s, t.skin, w * 0.55)
-  egg(g, 0, 0, hrX * 2, hrY * 2, t.skin, w)
-  g.fillStyle(darken(t.skin, -26), 0.22)
-  g.fillEllipse(16 * s, 18 * s, hrX * 1.15, hrY * 0.7)
-  g.fillStyle(0xffffff, 0.32)
-  g.fillEllipse(-hrX * 0.28, -hrY * 0.38, hrX * 0.42, hrY * 0.26)
-  if (t.extra === 'blush' || t.extra === 'both') {
-    g.fillStyle(0xffb7d5, 0.9)
-    g.fillEllipse(-30 * s, 16 * s, 18 * s, 12 * s)
-    g.fillEllipse(30 * s, 16 * s, 18 * s, 12 * s)
-  }
-  drawHairFront(g, t, 0, 0, hrX, hrY, s, w)
-  drawFaceBits(g, t, s, 'idle')
-  if (!extras) return
-  drawGlasses(g, t, s)
-  drawHat(g, t, 0, -hrY, hrX, s, w)
-}
-
-function drawGlasses(g, t, s) {
-  if (t.glasses === 'none') return
-  const gr = 16 * s
-  const gdx = 24 * s
-  g.lineStyle(Math.max(3, 4 * s), INK, 1)
-  g.strokeCircle(-gdx, -2 * s, gr)
-  g.strokeCircle(gdx, -2 * s, gr)
-  g.beginPath()
-  g.moveTo(-gdx + gr, -2 * s)
-  g.lineTo(gdx - gr, -2 * s)
-  g.strokePath()
-  if (t.glasses === 'sun') {
-    g.fillStyle(0x1f6f8b, 0.55)
-    g.fillCircle(-gdx, -2 * s, gr - 2 * s)
-    g.fillCircle(gdx, -2 * s, gr - 2 * s)
-    g.fillStyle(0xffffff, 0.25)
-    g.fillEllipse(-gdx - 4 * s, -6 * s, 8 * s, 4 * s)
-    g.fillEllipse(gdx - 4 * s, -6 * s, 8 * s, 4 * s)
-  }
-}
-
-export function paintBust(g, t, cx, cy, s) {
-  const pen = offsetGraphics(g, cx, cy)
-  drawTorso(pen, t, s)
-  drawArm(offsetGraphics(g, cx - 78 * s, cy + 72 * s), t, s)
-  drawArm(offsetGraphics(g, cx + 78 * s, cy + 72 * s), t, s)
-  drawHeadShell(pen, t, s)
-}
-
-export function makeTraveler(scene, traits, name, x, y, scale) {
-  const s = scale
-  const root = scene.add.container(x, y)
-  const torso = scene.add.graphics()
-  drawTorso(torso, traits, s)
-  const leftArm = scene.add.container(-78 * s, 72 * s)
-  const leftG = scene.add.graphics()
-  drawArm(leftG, traits, s)
-  leftArm.add(leftG)
-  leftArm.setAngle(16)
-  const rightArm = scene.add.container(78 * s, 72 * s)
-  const rightG = scene.add.graphics()
-  drawArm(rightG, traits, s)
-  rightArm.add(rightG)
-  rightArm.setAngle(-16)
-  const head = scene.add.container(0, 0)
-  const shell = scene.add.graphics()
-  drawHeadShell(shell, traits, s, false)
-  const moods = {}
-  for (const mood of ['happy', 'smug', 'sad', 'hurt', 'shock']) {
-    const face = scene.add.graphics()
-    drawFaceBits(face, traits, s, mood)
-    face.setVisible(false)
-    moods[mood] = face
-  }
-  const blink = scene.add.container(0, -2 * s)
-  const lids = scene.add.graphics()
-  lids.fillStyle(traits.skin, 1)
-  lids.fillRoundedRect(-40 * s, -12 * s, 32 * s, 22 * s, 8 * s)
-  lids.fillRoundedRect(8 * s, -12 * s, 32 * s, 22 * s, 8 * s)
-  lids.lineStyle(Math.max(2, 2.4 * s), INK, 1)
-  lids.strokeRoundedRect(-40 * s, -12 * s, 32 * s, 22 * s, 8 * s)
-  lids.strokeRoundedRect(8 * s, -12 * s, 32 * s, 22 * s, 8 * s)
-  blink.add(lids)
-  blink.setScale(1, 0.04)
-  const specs = scene.add.graphics()
-  drawGlasses(specs, traits, s)
-  const { hrY, w } = metrics(traits, s)
-  const hat = scene.add.graphics()
-  drawHat(hat, traits, 0, -hrY, metrics(traits, s).hrX, s, w)
-  head.add([shell, ...Object.values(moods), blink, specs, hat])
-  const badge = makeBadge(scene, name, Math.max(0.72, s * 0.92))
-  badge.setPosition(0, 86 * s)
-  root.add([leftArm, rightArm, torso, head, badge])
-
-  const actor = {
-    root,
-    head,
-    leftArm,
-    rightArm,
-    blink,
-    scene,
-    blinkEvent: null,
-    idleTweens: [],
-    showMood(mood) {
-      for (const key of Object.keys(moods)) moods[key].setVisible(key === mood)
-      blink.setVisible(mood === 'idle' || mood === 'shock')
-      const up = mood === 'happy' || mood === 'smug'
-      const droop = mood === 'sad' || mood === 'hurt'
-      scene.tweens.killTweensOf([leftArm, rightArm, head])
-      scene.tweens.add({
-        targets: leftArm,
-        angle: up ? 148 : droop ? 28 : 16,
-        duration: 220,
-        ease: 'Back.easeOut',
-      })
-      scene.tweens.add({
-        targets: rightArm,
-        angle: up ? -148 : droop ? -28 : -16,
-        duration: 240,
-        ease: 'Back.easeOut',
-      })
-      scene.tweens.add({
-        targets: head,
-        angle: mood === 'hurt' || mood === 'sad' ? 8 : up ? -6 : 0,
-        y: up ? -8 * s : droop ? 6 * s : 0,
-        duration: 220,
-        ease: 'Quad.easeOut',
-      })
-    },
-    startIdle() {
-      actor.stopIdle()
-      actor.idleTweens.push(
-        scene.tweens.add({
-          targets: torso,
-          scaleY: 1.035,
-          duration: 880,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        }),
-        scene.tweens.add({
-          targets: head,
-          y: -5 * s,
-          duration: 880,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        }),
-        scene.tweens.add({
-          targets: leftArm,
-          angle: 22,
-          duration: 1100,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        }),
-        scene.tweens.add({
-          targets: rightArm,
-          angle: -22,
-          duration: 1100,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        }),
-      )
-      const blinkOnce = () => {
-        if (!blink.active || !blink.visible) return
-        scene.tweens.add({
-          targets: blink,
-          scaleY: 1,
-          duration: 70,
-          yoyo: true,
-          hold: 50,
-          ease: 'Quad.easeIn',
-        })
-      }
-      actor.blinkEvent = scene.time.addEvent({
-        delay: 1700,
-        loop: true,
-        callback: blinkOnce,
-      })
-    },
-    stopIdle() {
-      actor.idleTweens.forEach((tween) => tween?.stop?.())
-      actor.idleTweens = []
-      if (actor.blinkEvent) {
-        actor.blinkEvent.remove(false)
-        actor.blinkEvent = null
-      }
-      scene.tweens.killTweensOf([torso, head, leftArm, rightArm, blink])
-      torso.setScale(1, 1)
-      blink.setScale(1, 0.04)
-    },
-    destroy() {
-      actor.stopIdle()
-      actor.root.clearMask(true)
-      if (actor.maskGraphics) actor.maskGraphics.destroy()
-      if (root.scene) root.destroy(true)
-    },
-  }
-  return actor
-}
-
-function offsetGraphics(g, ox, oy) {
-  const wrap = (name, n) => {
-    const orig = g[name].bind(g)
-    return (...args) => {
-      if (n >= 1 && typeof args[0] === 'number') args[0] += ox
-      if (n >= 2 && typeof args[1] === 'number') args[1] += oy
-      return orig(...args)
-    }
-  }
-  return {
-    fillStyle: g.fillStyle.bind(g),
-    lineStyle: g.lineStyle.bind(g),
-    fillCircle: wrap('fillCircle', 2),
-    fillEllipse: wrap('fillEllipse', 2),
-    fillRoundedRect: wrap('fillRoundedRect', 2),
-    fillRect: wrap('fillRect', 2),
-    fillTriangle: (x1, y1, x2, y2, x3, y3) => g.fillTriangle(x1 + ox, y1 + oy, x2 + ox, y2 + oy, x3 + ox, y3 + oy),
-    beginPath: g.beginPath.bind(g),
-    moveTo: (x, y) => g.moveTo(x + ox, y + oy),
-    lineTo: (x, y) => g.lineTo(x + ox, y + oy),
-    arc: (x, y, r, a0, a1, rev) => g.arc(x + ox, y + oy, r, a0, a1, rev),
-    strokeCircle: (x, y, r) => g.strokeCircle(x + ox, y + oy, r),
-    strokePath: g.strokePath.bind(g),
-    fillPath: g.fillPath.bind(g),
-    closePath: g.closePath.bind(g),
-  }
-}
-
-export function drawHeart(g, x, y, s, color) {
-  g.fillStyle(color, 1)
-  g.fillCircle(x - s * 0.3, y - s * 0.12, s * 0.4)
-  g.fillCircle(x + s * 0.3, y - s * 0.12, s * 0.4)
-  g.beginPath()
-  g.moveTo(x - s * 0.66, y + 1)
-  g.lineTo(x + s * 0.66, y + 1)
-  g.lineTo(x, y + s * 0.86)
-  g.closePath()
-  g.fillPath()
-  g.fillStyle(0xffffff, 0.35)
-  g.fillCircle(x - s * 0.38, y - s * 0.22, s * 0.12)
+export function makeCharacter(scene, traits, name, x, y, scale) {
+  return makeTraveler(scene, { traits, name }, x, y, scale).root
 }
 
 function cloud(g, x, y, s) {
@@ -629,22 +312,6 @@ export function paintBackdrop(g) {
   g.fillRect(0, 674, 720, 22)
   g.fillStyle(0xf0b45a, 1)
   g.fillRect(0, 696, 720, 16)
-}
-
-export function makePortrait(scene, traits, w, h) {
-  const rt = scene.make.renderTexture({ width: w, height: h, add: false })
-  const g = scene.make.graphics({ add: false })
-  g.fillStyle(0xd7eeff, 1)
-  g.fillRect(0, 0, w, h)
-  paintBust(g, traits, w / 2, h * 0.42, h / 230)
-  rt.draw(g)
-  g.destroy()
-  rt.setOrigin(0, 0)
-  return rt
-}
-
-export function makeCharacter(scene, traits, name, x, y, scale) {
-  return makeTraveler(scene, traits, name, x, y, scale).root
 }
 
 function queueBust(g, x, y, s, color) {

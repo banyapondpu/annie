@@ -4,6 +4,7 @@ import {
   TODAY_LABEL,
   buildTraveler,
   decisionCorrect,
+  disguiseAlien,
   injectProblem,
   introFor,
   makeCleanPerson,
@@ -26,7 +27,9 @@ test('rules arrive one day at a time', () => {
   assert.equal(d1.checkStamp, false)
   assert.equal(d1.checkPurpose, false)
   assert.equal(rulesForDay(2, 4).checkName, true)
+  assert.equal(rulesForDay(2, 4).checkAlien, false)
   assert.equal(rulesForDay(3, 4).checkCountry, true)
+  assert.equal(rulesForDay(3, 4).checkAlien, true)
   assert.equal(rulesForDay(4, 4).checkPhoto, true)
   assert.equal(rulesForDay(5, 4).checkStamp, true)
   assert.equal(rulesForDay(6, 4).checkPurpose, true)
@@ -92,6 +95,22 @@ test('tutorial teaches a valid traveler, then an expired one, then a valid one',
   assert.equal(tutorialPerson(1).expiryLabel < TODAY_LABEL || tutorialPerson(1).expired, true)
   assert.deepEqual(problemsOf(tutorialPerson(2), rules), [])
   assert.equal(tutorialPerson(0).name, tutorialPerson(0).docName)
+})
+
+test('disguised aliens are denied and stay hidden before day 3', () => {
+  const early = rulesForDay(2, 3)
+  const day = rulesForDay(3, 3)
+  const human = makeCleanPerson(day, mulberry32(4))
+  assert.equal(human.alien, false)
+  assert.equal(problemsOf(human, day).includes('alien'), false)
+  const alien = disguiseAlien(human, day, mulberry32(9))
+  assert.equal(alien.alien, true)
+  assert.ok(alien.tells.length >= 1 && alien.tells.length <= 2)
+  assert.ok(problemsOf(alien, day).includes('alien'))
+  assert.equal(decisionCorrect(alien, day, false), true)
+  assert.equal(decisionCorrect(alien, day, true), false)
+  assert.equal(problemsOf(alien, early).includes('alien'), false)
+  assert.match(introFor(day).body, /anomalies/i)
 })
 
 test('day one intro names the date', () => {

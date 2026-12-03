@@ -30,6 +30,8 @@ async function boot() {
     },
     scene: [TitleScene, PlayScene, OverScene],
   })
+
+  if (new URLSearchParams(location.search).has('shot')) window.__GAME = game
 }
 
 boot()

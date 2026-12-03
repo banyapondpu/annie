@@ -237,7 +237,7 @@ export class PlayScene extends Phaser.Scene {
     const maxW = 680
     const gap = 8
     for (const pill of pills) {
-      const label = text(this, 0, 0, pill.text, 16, pill.hot ? COL.creamCss : COL.navyCss, {
+      const label = text(this, 0, 0, pill.text, 16, pill.hot ? COL.creamCss : pill.alien ? '#128A4A' : COL.navyCss, {
         originX: 0,
         originY: 0.5,
       })
@@ -250,7 +250,7 @@ export class PlayScene extends Phaser.Scene {
       bg.fillStyle(pill.hot ? COL.red : COL.cream, 1)
       bg.fillRoundedRect(x, y, w, 30, 15)
       if (!pill.hot) {
-        bg.lineStyle(2, COL.navy, 1)
+        bg.lineStyle(2, pill.alien ? 0x1fa85a : COL.navy, 1)
         bg.strokeRoundedRect(x, y, w, 30, 15)
       }
       label.setPosition(x + 11, y + 15)
@@ -318,7 +318,7 @@ export class PlayScene extends Phaser.Scene {
     const card = this.add.container(CARD_X, CARD_Y).setDepth(6)
     this.card = card
 
-    const actor = makeTraveler(this, person.traits, person.name, ACTOR_X, ACTOR_Y + 230, 1.08)
+    const actor = makeTraveler(this, person, ACTOR_X, ACTOR_Y + 230, 1.08)
     actor.root.setDepth(3)
     const windowMask = this.make.graphics({ add: false })
     windowMask.fillStyle(0xffffff, 1)
@@ -376,7 +376,7 @@ export class PlayScene extends Phaser.Scene {
       g.fillRoundedRect(r.x, r.y, r.w, r.h, 16)
     }
 
-    const portrait = makePortrait(this, person.photoTraits, plates.photo.w, plates.photo.h)
+    const portrait = makePortrait(this, person.photoTraits, plates.photo.w, plates.photo.h, person.tells || [])
     portrait.setPosition(plates.photo.x, plates.photo.y)
     this.card.add([g, portrait])
 
@@ -475,6 +475,7 @@ export class PlayScene extends Phaser.Scene {
     actor.stopIdle()
     const mood = approve ? (correct ? 'happy' : 'smug') : correct ? 'sad' : 'hurt'
     actor.showMood(mood)
+    if (this.person?.alien) actor.revealAlien()
     const dir = approve ? 1 : -1
     this.tweens.add({
       targets: actor.root,
@@ -786,9 +787,15 @@ export class PlayScene extends Phaser.Scene {
         this.redBits.explode(16, 360, 700)
         this.cameras.main.shake(90, 0.004)
       }
-      const title = approve ? pickLine(GOOD_IN) : pickLine(GOOD_OUT)
-      const sub = approve ? 'Have a nice stay' : PROBLEM_COPY[problems[0]] || 'Nice spot'
-      this.showToast(title, sub, approve ? 'good' : 'deny')
+      const alienCaught = person.alien && !approve
+      if (alienCaught) {
+        this.score += 300
+        this.audio.squeak()
+        this.spawnFloat('+300', '#1FA85A')
+      }
+      const title = alienCaught ? 'GOTCHA!' : approve ? pickLine(GOOD_IN) : pickLine(GOOD_OUT)
+      const sub = alienCaught ? 'Disguise popped!' : approve ? 'Have a nice stay' : PROBLEM_COPY[problems[0]] || 'Nice spot'
+      this.showToast(title, sub, alienCaught ? 'alien' : approve ? 'good' : 'deny')
     } else {
       this.combo = 0
       this.hearts -= 1
@@ -799,8 +806,13 @@ export class PlayScene extends Phaser.Scene {
       this.redBits.explode(26, CARD_X, 640)
       this.drawHearts(true)
       this.time.delayedCall(260, () => this.drawHearts(false))
-      const sub = approve ? PROBLEM_COPY[problems[0]] || 'Should have denied' : 'They were fine!'
-      this.showToast('OOPS!', sub, 'bad')
+      if (person.alien && approve) {
+        this.audio.squeak()
+        this.showToast('INVASION!', 'They slipped through!', 'alien')
+      } else {
+        const sub = approve ? PROBLEM_COPY[problems[0]] || 'Should have denied' : 'They were fine!'
+        this.showToast('OOPS!', sub, 'bad')
+      }
     }
     this.refreshHud()
   }
@@ -885,8 +897,8 @@ export class PlayScene extends Phaser.Scene {
 
   showToast(title, sub, tone) {
     this.hideToast()
-    const titleColor = tone === 'good' ? COL.greenCss : COL.redCss
-    const subColor = tone === 'good' ? COL.inkCss : tone === 'deny' ? COL.redCss : COL.redCss
+    const titleColor = tone === 'good' ? COL.greenCss : tone === 'alien' ? '#1FA85A' : COL.redCss
+    const subColor = tone === 'bad' || tone === 'deny' ? COL.redCss : tone === 'alien' ? '#1FA85A' : COL.inkCss
     const root = this.add.container(360, 700).setDepth(26).setScale(0.7)
     root.add(text(this, 0, 0, title, 48, titleColor, { stroke: COL.creamCss, strokeWidth: 8 }))
     root.add(
@@ -957,9 +969,10 @@ export class PlayScene extends Phaser.Scene {
     layer.add(text(this, 360, 214, titles[field] || 'Look', 40, COL.navyCss))
 
     if (field === 'photo') {
-      const photo = makePortrait(this, person.photoTraits, 240, 280)
+      const tells = person.tells || []
+      const photo = makePortrait(this, person.photoTraits, 240, 280, tells)
       photo.setPosition(80, 280)
-      const real = makePortrait(this, person.traits, 240, 280)
+      const real = makePortrait(this, person.traits, 240, 280, tells.filter((tell) => tell !== 'glitch'))
       real.setPosition(400, 280)
       layer.add([photo, real])
       layer.add(text(this, 200, 590, 'PASSPORT', 22, COL.navyCss))

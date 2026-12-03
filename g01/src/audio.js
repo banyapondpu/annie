@@ -81,6 +81,10 @@ export function createAudio() {
     nope() {
       tone(310, 0.07, 'square', 0.1, 220)
     },
+    squeak() {
+      tone(880, 0.06, 'square', 0.16, 1320)
+      tone(660, 0.08, 'triangle', 0.14, 420, 0.07)
+    },
     day() {
       tone(523, 0.09, 'triangle', 0.24)
       tone(659, 0.09, 'triangle', 0.24, null, 0.09)

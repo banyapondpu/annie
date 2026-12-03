@@ -8,58 +8,64 @@ const CAST = [
   {
     name: 'Pippa Snax',
     traits: {
-      skin: 0xf6c7a1,
-      body: 0x7b61ff,
+      skin: 0xf2c09a,
+      body: 0x14c8b8,
       bodyStyle: 'dots',
-      accent: 0xffe08a,
-      head: 'round',
-      eye: 'big',
-      eyeColor: 0x2e6bff,
-      mouth: 'smile',
-      hat: 'prop',
-      hatColor: 0xffb703,
-      hair: 'puff',
-      hairColor: 0x6b3a2a,
+      accent: 0xf2c14e,
+      eyes: 'dot',
+      mouth: 'grin',
+      hat: 'beanie',
+      hatColor: 0xff7a1a,
+      hair: 'bob',
+      hairColor: 0xe23e8c,
       glasses: 'round',
-      extra: 'blush',
+      beard: 'none',
+      freckles: true,
+      mustache: false,
+      earring: true,
+      blush: true,
     },
   },
   {
     name: 'Bibble Crumb',
     traits: {
-      skin: 0xe0b07a,
-      body: 0x3d7eff,
+      skin: 0xd9a066,
+      body: 0x243056,
       bodyStyle: 'buttons',
-      accent: 0xffffff,
-      head: 'wide',
-      eye: 'happy',
-      eyeColor: 0x3d2b1f,
-      mouth: 'open',
-      hat: 'crown',
-      hatColor: 0xffb703,
-      hair: 'spikes',
+      accent: 0xfff6e4,
+      eyes: 'oval',
+      mouth: 'grin',
+      hat: 'fedora',
+      hatColor: 0x7b3ff0,
+      hair: 'bald',
       hairColor: 0x2b2118,
       glasses: 'none',
-      extra: 'mustache',
+      beard: 'full',
+      freckles: false,
+      mustache: true,
+      earring: false,
+      blush: true,
     },
   },
   {
     name: 'Noodle Honk',
     traits: {
       skin: 0xffe0cc,
-      body: 0x2ec4b6,
-      bodyStyle: 'overalls',
-      accent: 0x577590,
-      head: 'tall',
-      eye: 'star',
-      eyeColor: 0x6c4ab6,
-      mouth: 'teeth',
-      hat: 'flower',
-      hatColor: 0xff8ec7,
-      hair: 'bun',
-      hairColor: 0xe6b15a,
-      glasses: 'none',
-      extra: 'both',
+      body: 0xe23e8c,
+      bodyStyle: 'plain',
+      accent: 0xf2c14e,
+      eyes: 'dot',
+      mouth: 'pursed',
+      hat: 'police',
+      hatColor: 0x243056,
+      hair: 'afro',
+      hairColor: 0xff7a1a,
+      glasses: 'square',
+      beard: 'none',
+      freckles: true,
+      mustache: false,
+      earring: true,
+      blush: true,
     },
   },
 ]
@@ -84,11 +90,11 @@ export class TitleScene extends Phaser.Scene {
 
     const counter = this.add.graphics().setDepth(2)
     CAST.forEach((person, i) => {
-      const actor = makeTraveler(this, person.traits, person.name, 140 + i * 220, 690, 0.58)
+      const actor = makeTraveler(this, person, 140 + i * 220, 640, 0.62)
       actor.startIdle()
       this.tweens.add({
         targets: actor.root,
-        y: 678,
+        y: 628,
         duration: 800 + i * 140,
         yoyo: true,
         repeat: -1,
@@ -96,11 +102,11 @@ export class TitleScene extends Phaser.Scene {
       })
     })
     counter.fillStyle(0xc47e2a, 1)
-    counter.fillRect(0, 760, 720, 28)
+    counter.fillRect(0, 790, 720, 22)
     counter.fillStyle(0xe7a23a, 1)
-    counter.fillRect(0, 788, 720, 70)
+    counter.fillRect(0, 812, 720, 50)
     counter.fillStyle(0xf0c16a, 1)
-    counter.fillRect(0, 788, 720, 12)
+    counter.fillRect(0, 812, 720, 10)
 
     const deny = text(this, 180, 980, '←  DENY', 32, COL.redCss)
     const ok = text(this, 540, 980, 'APPROVE  →', 32, COL.greenCss)
