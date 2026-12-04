@@ -1,0 +1,52 @@
+# Pretty, Please!
+
+A 9:16 hyper-casual checkpoint game. Goofy travelers step up to the booth. Read the passport, then swipe.
+
+## Play
+
+```bash
+cd g01
+npm install
+npm run dev
+```
+
+Open the local URL on a phone, or narrow the desktop window to a tall portrait size.
+
+- **Swipe right** to approve. **Swipe left** to deny.
+- **Tap a passport field** (photo, name, country, date, purpose, stamp) for a closer look. Flag it if it looks fishy.
+- **Arrow keys** or **A / D** do the same as the swipes.
+- Three hearts. A wrong stamp costs one. Lose them all and the shift ends.
+- A combo builds when you are right in a row. The payout is `100 + combo × 25`, and a caught alien is worth an extra 300.
+- One **HINT** per day. A clean shift pays a bonus at the buzzer.
+- **Speaker** mutes the booth. **Pause** (two bars) stops the clock. **Waves** toggle vibration. Mute and vibration are saved separately in this browser (`g01-pretty-please-mute` and `g01-pretty-please-haptics`).
+- Leaving the app, hiding the tab, or the window losing focus pauses a live shift. The clock and animations stay put. When you come back, tap to continue, then a **3-2-1** countdown starts the line again. That auto-pause does not fire while a rule card or the day-one tutorial is open.
+- Vibration uses `navigator.vibrate`. Android browsers feel it. iOS Safari has no vibrate API, so the call does nothing there.
+
+`npm test` checks the day rules and the vibration patterns. `npm run build` writes `dist/`.
+
+## Day by day
+
+Today in the booth is **02 DEC 2026**. Each morning adds one rule. The shift timer starts at 36 seconds and drops by 2 seconds a day until it floors at 24.
+
+| Day | What is new | Shift |
+| --- | --- | --- |
+| 1 | The date has to be valid. Three practice travelers, then the real line. | 36s |
+| 2 | The passport name has to match the badge on their chest. | 34s |
+| 3 | One country is banned, and aliens start hiding in the line. Look for odd tells. Denying one pays extra. | 32s |
+| 4 | The photo has to match their hat, hair, glasses, and skin. | 30s |
+| 5 | A blank entry-stamp box is a deny. | 28s |
+| 6 | Only four visit purposes are allowed. The morning card lists them. | 26s |
+| 7+ | Same rules. The line is faster, and more travelers are trouble. | 24s |
+
+Swipe the wrong way on a clean traveler, or wave a bad one through, and you lose a heart.
+
+## Deploy on Vercel
+
+This folder is its own Vite app. In the Vercel project:
+
+- **Root Directory:** `g01`
+- **Framework Preset:** Vite
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+
+`vercel.json` in this folder sets the same install command, build command, and output directory. The build uses a relative `base`, so the game loads from the project root or a subpath.

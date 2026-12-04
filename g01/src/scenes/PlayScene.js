@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { drawHeart, makePortrait, makeTraveler, paintBooth, paintCounter } from '../art.js'
 import { createAudio } from '../audio.js'
+import { createHaptics } from '../haptics.js'
 import {
   PROBLEM_COPY,
   TODAY_LABEL,
@@ -30,6 +31,19 @@ function pickLine(list) {
   return list[Math.floor(Math.random() * list.length)]
 }
 
+function mixCss(from, to, t) {
+  const k = Math.max(0, Math.min(1, t))
+  const channel = (shift) => {
+    const a = (from >> shift) & 255
+    const b = (to >> shift) & 255
+    return Math.round(a + (b - a) * k)
+  }
+  const r = channel(16)
+  const g = channel(8)
+  const b = channel(0)
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`
+}
+
 export class PlayScene extends Phaser.Scene {
   constructor() {
     super('play')
@@ -53,10 +67,19 @@ export class PlayScene extends Phaser.Scene {
     this.mistakesThisDay = 0
     this.dayEnding = false
     this.toast = null
+    this.skipHeart = null
+    this.pausedFrom = null
+    this.frozenTweens = null
+    this.hitDone = null
+    this.hitLeft = 0
+    this.hitTimer = 0
+    this.countTimer = 0
     this.rules = rulesForDay(1, this.runSeed)
     this.timeLeft = this.rules.seconds
     this.audio = this.registry.get('audio') || createAudio()
     this.registry.set('audio', this.audio)
+    this.haptics = this.registry.get('haptics') || createHaptics()
+    this.registry.set('haptics', this.haptics)
 
     if (!this.textures.exists('spark')) {
       const g = this.make.graphics({ add: false })
@@ -86,12 +109,20 @@ export class PlayScene extends Phaser.Scene {
       ])
       this.input.keyboard.on('keydown', (event) => {
         if (event.repeat) return
+        if (this.mode === 'paused' && (event.code === 'Space' || event.code === 'Enter')) {
+          this.beginCountdown()
+          return
+        }
+        if (this.mode === 'countdown' || this.mode === 'paused') return
         if (event.key === 'ArrowLeft' || event.key === 'a' || event.key === 'A') this.tryDecide(false)
         if (event.key === 'ArrowRight' || event.key === 'd' || event.key === 'D') this.tryDecide(true)
       })
     }
 
+    this.attachPauseWatch()
     this.events.once('shutdown', () => {
+      this.detachPauseWatch()
+      this.clearFeelTimers()
       this.tweens.killAll()
       this.actor?.stopIdle()
     })
@@ -146,15 +177,24 @@ export class PlayScene extends Phaser.Scene {
     panel.lineStyle(3, COL.navy, 1)
     panel.strokeRoundedRect(12, 10, 696, 96, 24)
 
-    this.muteBtn = this.add.container(48, 58).setDepth(12)
-    this.muteG = this.add.graphics()
-    const muteHit = this.add.circle(0, 0, 24, COL.navy, 0.001)
-    this.muteBtn.add([this.muteG, muteHit])
+    const mute = this.makeIconButton(46, 58)
+    this.muteBtn = mute.btn
+    this.muteG = mute.g
     this.drawMute()
 
-    this.dayText = text(this, 84, 40, 'DAY 1', 26, COL.inkCss, { originX: 0 }).setDepth(10)
+    const pause = this.makeIconButton(98, 58)
+    this.pauseBtn = pause.btn
+    this.pauseG = pause.g
+    this.drawPause()
+
+    const buzz = this.makeIconButton(150, 58)
+    this.hapticsBtn = buzz.btn
+    this.hapticsG = buzz.g
+    this.drawHaptics()
+
+    this.dayText = text(this, 186, 40, 'DAY 1', 24, COL.inkCss, { originX: 0 }).setDepth(10)
     this.heartG = this.add.graphics().setDepth(10)
-    this.todayText = text(this, 84, 78, `TODAY  ${TODAY_LABEL}`, 18, COL.navyCss, {
+    this.todayText = text(this, 186, 78, `TODAY  ${TODAY_LABEL}`, 16, COL.navyCss, {
       originX: 0,
       weight: '500',
     }).setDepth(10)
@@ -442,23 +482,47 @@ export class PlayScene extends Phaser.Scene {
     stamp.setPosition(360, 960)
     stamp.setDepth(32)
     stamp.setAlpha(1)
-    stamp.setScale(1.65)
-    stamp.setAngle(-24)
+    stamp.setScale(1.3)
+    stamp.setAngle(-22)
     this.bigStamp = stamp
+    this.burstInk(360, 960, approve ? COL.green : COL.red)
     this.tweens.add({
       targets: stamp,
       scale: 1,
       angle: -12,
-      duration: 280,
-      ease: 'Back.easeOut',
+      duration: 130,
+      ease: 'Cubic.easeOut',
     })
     this.tweens.add({
       targets: stamp,
       alpha: 0,
-      delay: 760,
+      delay: 680,
       duration: 160,
       onComplete: () => stamp.destroy(),
     })
+  }
+
+  burstInk(x, y, color) {
+    const dark = color === COL.green ? 0x0f7a38 : 0x9d1212
+    for (let i = 0; i < 18; i++) {
+      const ang = (Math.PI * 2 * i) / 18 + Math.random() * 0.22
+      const start = 100 + Math.random() * 16
+      const ink = i % 3 === 0 ? dark : color
+      const dot = this.add
+        .circle(x + Math.cos(ang) * start, y + Math.sin(ang) * start * 0.62, 5 + (i % 3) * 2, ink, 0.95)
+        .setDepth(35)
+      const dist = 28 + Math.random() * 64
+      this.tweens.add({
+        targets: dot,
+        x: x + Math.cos(ang) * (start + dist),
+        y: y + Math.sin(ang) * (start + dist) * 0.62 + 16,
+        alpha: 0,
+        scale: 0.2,
+        duration: 380 + Math.random() * 180,
+        ease: 'Quad.easeOut',
+        onComplete: () => dot.destroy(),
+      })
+    }
   }
 
   dismissTraveler(immediate = false) {
@@ -515,6 +579,12 @@ export class PlayScene extends Phaser.Scene {
     this.scoreText.setText(formatScore(this.score))
     this.scoreText.setColor(this.score > this.best ? '#E09A00' : COL.inkCss)
     this.comboText.setText(this.combo >= 2 ? `x${this.combo}` : '')
+    if (this.combo >= 5) {
+      const shifts = ['#FF7A1A', '#FF4D8D', '#7B61FF', '#22C55E']
+      this.comboText.setColor(shifts[Math.floor(this.combo / 5 - 1) % shifts.length])
+    } else {
+      this.comboText.setColor('#E09A00')
+    }
     this.refreshTimer(true)
     this.drawHearts(false)
     this.refreshHint()
@@ -546,6 +616,7 @@ export class PlayScene extends Phaser.Scene {
   drawHearts(lostFlash) {
     this.heartG.clear()
     for (let i = 0; i < 3; i++) {
+      if (i === this.skipHeart) continue
       const x = 360 + (i - 1) * 40
       const alive = i < this.hearts
       let color = alive ? COL.green : 0xd5d0c8
@@ -581,9 +652,52 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
+  makeIconButton(x, y) {
+    const btn = this.add.container(x, y).setDepth(12)
+    const g = this.add.graphics()
+    const hit = this.add.circle(0, 0, 24, COL.navy, 0.001)
+    btn.add([g, hit])
+    return { btn, g }
+  }
+
+  drawPause() {
+    const g = this.pauseG
+    g.clear()
+    g.fillStyle(COL.navy, 1)
+    g.fillCircle(0, 0, 22)
+    g.fillStyle(COL.cream, 1)
+    g.fillRoundedRect(-8, -8, 5, 16, 2)
+    g.fillRoundedRect(3, -8, 5, 16, 2)
+  }
+
+  drawHaptics() {
+    const g = this.hapticsG
+    g.clear()
+    g.fillStyle(COL.navy, 1)
+    g.fillCircle(0, 0, 22)
+    g.fillStyle(COL.cream, 1)
+    g.fillCircle(-5, 0, 3.5)
+    if (this.haptics.enabled) {
+      g.lineStyle(2.4, COL.cream, 1)
+      g.beginPath()
+      g.arc(-2, 0, 7, -1.05, 1.05, false)
+      g.strokePath()
+      g.beginPath()
+      g.arc(-2, 0, 11.5, -0.95, 0.95, false)
+      g.strokePath()
+    } else {
+      g.lineStyle(2.6, COL.cream, 1)
+      g.beginPath()
+      g.moveTo(1, -8)
+      g.lineTo(12, 8)
+      g.strokePath()
+    }
+  }
+
   update(_time, delta) {
     if (this.mode !== 'play') return
-    this.timeLeft -= delta / 1000
+    const step = Math.min(delta, 100)
+    this.timeLeft -= step / 1000
     if (this.timeLeft <= 0) {
       this.timeLeft = 0
       this.refreshTimer(true)
@@ -595,16 +709,19 @@ export class PlayScene extends Phaser.Scene {
 
   onDown(pointer) {
     if (this.dragId != null) return
-    if (this.mode !== 'play' && this.mode !== 'tutorial') return
-    if (!this.card) return
+    if (this.mode !== 'play' && this.mode !== 'tutorial' && this.mode !== 'resolve') return
     this.audio.resume()
+    const hud = this.hitPause(pointer) || this.hitMute(pointer) || this.hitHaptics(pointer)
+    if (!hud && (this.mode === 'resolve' || !this.card)) return
     this.dragId = pointer.id
     this.downX = pointer.x
     this.downY = pointer.y
     this.moved = 0
+    this.hudPress = hud
   }
 
   onMove(pointer) {
+    if (this.hudPress) return
     if (this.dragId == null || pointer.id !== this.dragId || !this.card) return
     if (this.mode !== 'play' && this.mode !== 'tutorial') return
     const dx = pointer.x - this.downX
@@ -631,13 +748,25 @@ export class PlayScene extends Phaser.Scene {
     const dx = pointer.x - this.downX
     const dy = pointer.y - this.downY
     const dist = Math.hypot(dx, dy)
+    const hudPress = this.hudPress
+    this.hudPress = false
 
-    if (dist < 18) {
-      if (this.hitMute(pointer)) {
-        this.toggleMute()
-        this.springCard()
+    if (hudPress || dist < 18) {
+      if (this.hitPause(pointer)) {
+        this.enterPause()
         return
       }
+      if (this.hitMute(pointer)) {
+        this.toggleMute()
+        if (this.mode !== 'resolve') this.springCard()
+        return
+      }
+      if (this.hitHaptics(pointer)) {
+        this.toggleHaptics()
+        if (this.mode !== 'resolve') this.springCard()
+        return
+      }
+      if (this.mode === 'resolve') return
       if (this.hitHint(pointer)) {
         this.useHint()
         this.springCard()
@@ -653,6 +782,7 @@ export class PlayScene extends Phaser.Scene {
       return
     }
 
+    if (this.mode === 'resolve') return
     if (Math.abs(dx) > 100 && Math.abs(dx) > Math.abs(dy) * 1.15) {
       this.tryDecide(dx > 0)
       return
@@ -662,6 +792,14 @@ export class PlayScene extends Phaser.Scene {
 
   hitMute(pointer) {
     return this.muteBtn.getBounds().contains(pointer.x, pointer.y)
+  }
+
+  hitPause(pointer) {
+    return this.pauseBtn.getBounds().contains(pointer.x, pointer.y)
+  }
+
+  hitHaptics(pointer) {
+    return this.hapticsBtn.getBounds().contains(pointer.x, pointer.y)
   }
 
   hitHint(pointer) {
@@ -683,6 +821,13 @@ export class PlayScene extends Phaser.Scene {
   toggleMute() {
     this.audio.toggle()
     this.drawMute()
+    if (!this.audio.muted) this.audio.tap()
+  }
+
+  toggleHaptics() {
+    const enabled = this.haptics.toggle()
+    this.drawHaptics()
+    if (enabled) this.haptics.correct()
     if (!this.audio.muted) this.audio.tap()
   }
 
@@ -735,6 +880,7 @@ export class PlayScene extends Phaser.Scene {
     const correct = decisionCorrect(person, this.rules, approve)
     this.mode = 'resolve'
     this.dragId = null
+    this.hudPress = false
     this.washGood.setAlpha(0)
     this.washBad.setAlpha(0)
     this.exitTraveler(approve, correct)
@@ -748,23 +894,13 @@ export class PlayScene extends Phaser.Scene {
       targets: this.card,
       x: CARD_X,
       y: CARD_Y,
-      angle: approve ? 5 : -5,
-      duration: 180,
-      ease: 'Back.easeOut',
+      angle: approve ? 4 : -4,
+      duration: 150,
+      ease: 'Cubic.easeOut',
       onComplete: () => {
-        if (!this.card || this.mode !== 'resolve') return
-        this.tweens.add({
-          targets: this.card,
-          x: CARD_X + (approve ? 980 : -980),
-          angle: approve ? 18 : -18,
-          delay: 460,
-          duration: 360,
-          ease: 'Cubic.easeIn',
-          onComplete: () => {
-            this.clearCard()
-            this.afterResolve()
-          },
-        })
+        if (!this.sys?.isActive() || this.mode !== 'resolve' || !this.card) return
+        if (correct) this.hitStop(60, () => this.flyCard(approve))
+        else this.flyCard(approve, 240)
       },
     })
 
@@ -778,7 +914,11 @@ export class PlayScene extends Phaser.Scene {
         this.best = this.score
         writeBest(this.score)
       }
+      this.haptics.stamp()
+      this.haptics.correct()
+      if (this.combo % 5 === 0) this.haptics.combo()
       this.spawnFloat(`+${gain}`, COL.greenCss)
+      if (this.combo >= 5) this.floatCombo(this.combo)
       if (approve) {
         this.audio.approve()
         this.confetti.explode(22, 360, 640)
@@ -799,13 +939,14 @@ export class PlayScene extends Phaser.Scene {
     } else {
       this.combo = 0
       this.hearts -= 1
+      this.skipHeart = this.hearts
       this.mistakesThisDay += 1
+      this.haptics.stamp()
+      this.haptics.wrong()
       this.audio.wrong()
-      this.cameras.main.shake(180, 0.014)
+      this.cameras.main.shake(180, 0.008)
       this.flashScreen()
       this.redBits.explode(26, CARD_X, 640)
-      this.drawHearts(true)
-      this.time.delayedCall(260, () => this.drawHearts(false))
       if (person.alien && approve) {
         this.audio.squeak()
         this.showToast('INVASION!', 'They slipped through!', 'alien')
@@ -815,6 +956,115 @@ export class PlayScene extends Phaser.Scene {
       }
     }
     this.refreshHud()
+    if (!correct) this.popHeart(this.skipHeart)
+  }
+
+  flyCard(approve, delay = 0) {
+    if (!this.sys?.isActive()) return
+    if (!this.card) {
+      this.afterResolve()
+      return
+    }
+    this.tweens.add({
+      targets: this.card,
+      x: CARD_X + (approve ? 980 : -980),
+      angle: approve ? 16 : -16,
+      delay,
+      duration: 320,
+      ease: 'Cubic.easeIn',
+      onComplete: () => {
+        if (!this.sys?.isActive()) return
+        this.clearCard()
+        this.afterResolve()
+      },
+    })
+  }
+
+  popHeart(index) {
+    const x = 360 + (index - 1) * 40
+    const y = 40
+    const root = this.add.container(x, y).setDepth(40)
+    const halo = this.add.graphics()
+    drawHeart(halo, 0, 0, 24, COL.cream)
+    const heart = this.add.graphics()
+    drawHeart(heart, 0, 0, 17, COL.red)
+    root.add([halo, heart])
+    this.tweens.add({
+      targets: root,
+      scale: 2.15,
+      duration: 140,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        if (!root.scene) return
+        root.destroy(true)
+        this.shatterHeart(x, y)
+      },
+    })
+  }
+
+  shatterHeart(x, y) {
+    for (const side of [-1, 1]) {
+      const shard = this.add.container(x, y).setDepth(40)
+      const halo = this.add.graphics()
+      drawHeart(halo, side * 3, 0, 16, COL.cream)
+      const piece = this.add.graphics()
+      drawHeart(piece, side * 3, 0, 12, COL.red)
+      shard.add([halo, piece])
+      this.tweens.add({
+        targets: shard,
+        x: x + side * 46,
+        y: y + 42,
+        angle: side * 55,
+        scale: 0.35,
+        alpha: 0,
+        duration: 420,
+        ease: 'Quad.easeIn',
+        onComplete: () => shard.destroy(true),
+      })
+    }
+    for (let i = 0; i < 6; i++) {
+      const crumb = this.add.circle(x, y, 3 + (i % 2), COL.red, 1).setDepth(41)
+      const ang = -Math.PI / 2 + (i - 2.5) * 0.45
+      this.tweens.add({
+        targets: crumb,
+        x: x + Math.cos(ang) * (28 + i * 6),
+        y: y + 20 + i * 4,
+        alpha: 0,
+        duration: 360,
+        ease: 'Quad.easeOut',
+        onComplete: () => crumb.destroy(),
+      })
+    }
+    this.time.delayedCall(460, () => {
+      if (this.skipHeart == null || !this.sys?.isActive()) return
+      this.skipHeart = null
+      if (this.mode === 'over' || this.mode === 'boot') return
+      this.drawHearts(false)
+    })
+  }
+
+  floatCombo(n) {
+    const to = n % 5 === 0 ? 0xff4d8d : 0x7b61ff
+    const label = text(this, 360, 236, `x${n}`, 64, '#FFB703', {
+      stroke: COL.creamCss,
+      strokeWidth: 8,
+    }).setDepth(36)
+    label.setScale(0.82)
+    this.tweens.add({
+      targets: label,
+      y: 118,
+      scale: 1.16,
+      duration: 740,
+      ease: 'Cubic.easeOut',
+      onUpdate: (tween) => label.setColor(mixCss(0xffb703, to, tween.progress)),
+      onComplete: () => label.destroy(),
+    })
+    this.tweens.add({
+      targets: label,
+      alpha: 0,
+      delay: 460,
+      duration: 280,
+    })
   }
 
   afterResolve() {
@@ -1066,6 +1316,7 @@ export class PlayScene extends Phaser.Scene {
       writeBest(this.score)
     }
     this.refreshHud()
+    this.haptics.day()
     this.audio.day()
     this.clearCard()
     this.dismissTraveler(true)
@@ -1091,6 +1342,246 @@ export class PlayScene extends Phaser.Scene {
     this.time.delayedCall(650, () => {
       this.scene.start('over', { score: this.score, best, day: this.day })
     })
+  }
+
+  sceneAlive() {
+    return !!this.sys?.isActive?.()
+  }
+
+  clearFeelTimers() {
+    if (this.hitTimer) {
+      clearTimeout(this.hitTimer)
+      this.hitTimer = 0
+    }
+    if (this.countTimer) {
+      clearTimeout(this.countTimer)
+      this.countTimer = 0
+    }
+  }
+
+  resetCardPose() {
+    if (!this.card) return
+    this.card.x = CARD_X
+    this.card.y = CARD_Y
+    this.card.angle = 0
+    this.washGood?.setAlpha(0)
+    this.washBad?.setAlpha(0)
+    this.stampYes?.setAlpha(0)
+    this.stampNo?.setAlpha(0)
+    this.stampYes?.setScale(1)
+    this.stampNo?.setScale(1)
+  }
+
+  freezeTweens() {
+    if (this.frozenTweens) return
+    const live = []
+    for (const tween of this.tweens.getTweens()) {
+      if (tween.isPlaying()) {
+        tween.pause()
+        live.push(tween)
+      }
+    }
+    this.frozenTweens = live
+  }
+
+  thawTweens() {
+    const live = this.frozenTweens
+    this.frozenTweens = null
+    if (!live) return
+    for (const tween of live) {
+      if (tween?.isPaused?.()) tween.resume()
+    }
+  }
+
+  hitStop(ms, done) {
+    this.hitDone = done
+    this.hitLeft = ms
+    this.freezeTweens()
+    this.pumpHitStop()
+  }
+
+  pumpHitStop() {
+    if (this.hitTimer) {
+      clearTimeout(this.hitTimer)
+      this.hitTimer = 0
+    }
+    if (!this.hitDone) return
+    const wait = Math.max(0, this.hitLeft)
+    const started = performance.now()
+    this.hitStarted = started
+    this.hitTimer = setTimeout(() => {
+      this.hitTimer = 0
+      if (!this.hitDone || !this.sceneAlive()) return
+      if (this.mode === 'paused' || this.mode === 'countdown') {
+        this.hitLeft = Math.max(0, wait - (performance.now() - started))
+        return
+      }
+      const done = this.hitDone
+      this.hitDone = null
+      this.time.paused = false
+      this.thawTweens()
+      done()
+    }, wait)
+  }
+
+  attachPauseWatch() {
+    this.onVisibility = () => {
+      if (document.hidden || document.visibilityState === 'hidden') this.onLeave()
+    }
+    this.onGameHide = () => this.onLeave()
+    document.addEventListener('visibilitychange', this.onVisibility)
+    this.game.events.on('blur', this.onGameHide)
+    this.game.events.on('hidden', this.onGameHide)
+  }
+
+  detachPauseWatch() {
+    document.removeEventListener('visibilitychange', this.onVisibility)
+    this.game?.events?.off('blur', this.onGameHide)
+    this.game?.events?.off('hidden', this.onGameHide)
+    this.unbindPauseTap()
+  }
+
+  onLeave() {
+    if (!this.sceneAlive()) return
+    if (this.mode === 'countdown') {
+      this.abortCountdown()
+      return
+    }
+    if (this.mode === 'paused') return
+    if (this.mode !== 'play' && this.mode !== 'resolve') return
+    this.enterPause()
+  }
+
+  enterPause() {
+    if (!this.sceneAlive()) return
+    if (this.mode === 'paused' || this.mode === 'countdown' || this.mode === 'over' || this.mode === 'boot') return
+    if (this.hitTimer && this.hitStarted) {
+      this.hitLeft = Math.max(0, this.hitLeft - (performance.now() - this.hitStarted))
+    }
+    this.clearFeelTimers()
+    this.pausedFrom = this.mode
+    this.mode = 'paused'
+    this.dragId = null
+    this.hudPress = false
+    if (this.pausedFrom === 'play' || this.pausedFrom === 'tutorial') {
+      if (this.card) this.tweens.killTweensOf(this.card)
+      this.resetCardPose()
+    }
+    this.freezeTweens()
+    this.time.paused = true
+    this.cameras.main.resetFX()
+    this.showPauseOverlay()
+  }
+
+  showPauseOverlay() {
+    if (this.pauseLayer) this.pauseLayer.destroy(true)
+    const layer = this.add.container(0, 0).setDepth(80)
+    const dim = this.add.rectangle(360, 640, 720, 1280, 0x14182b, 0.72)
+    const card = this.add.container(360, 640)
+    const panel = this.add.graphics()
+    panel.fillStyle(COL.ink, 1)
+    panel.fillRoundedRect(-290, -230, 580, 460, 36)
+    panel.fillStyle(COL.cream, 1)
+    panel.fillRoundedRect(-276, -216, 552, 432, 30)
+    const title = text(this, 0, -36, 'PAUSED', 64, COL.inkCss)
+    const sub = text(this, 0, 64, 'Tap to continue', 34, COL.navyCss)
+    card.add([panel, title, sub])
+    card.setScale(0.92)
+    layer.add([dim, card])
+    this.pauseLayer = layer
+    this.pauseCard = card
+    this.pauseTitle = title
+    this.pauseSub = sub
+    this.tweens.add({ targets: card, scale: 1, duration: 180, ease: 'Back.easeOut' })
+    this.bindPauseTap()
+  }
+
+  bindPauseTap() {
+    this.unbindPauseTap()
+    this.pauseDown = () => {
+      this.pauseArmed = true
+    }
+    this.pauseUp = () => {
+      if (!this.pauseArmed || this.mode !== 'paused') return
+      this.pauseArmed = false
+      this.beginCountdown()
+    }
+    this.input.on('pointerdown', this.pauseDown)
+    this.input.on('pointerup', this.pauseUp)
+  }
+
+  unbindPauseTap() {
+    if (this.pauseDown && this.input) this.input.off('pointerdown', this.pauseDown)
+    if (this.pauseUp && this.input) this.input.off('pointerup', this.pauseUp)
+    this.pauseDown = null
+    this.pauseUp = null
+    this.pauseArmed = false
+  }
+
+  beginCountdown() {
+    if (this.mode !== 'paused' || !this.pauseTitle) return
+    this.mode = 'countdown'
+    this.unbindPauseTap()
+    this.pauseSub?.setText('GET READY')
+    this.tickCount(3)
+  }
+
+  tickCount(n) {
+    if (this.mode !== 'countdown' || !this.pauseTitle || !this.sceneAlive()) return
+    this.tweens.killTweensOf(this.pauseTitle)
+    this.pauseTitle.setText(String(n)).setFontSize(150).setColor('#FFB703').setScale(0.7)
+    this.tweens.add({
+      targets: this.pauseTitle,
+      scale: 1,
+      duration: 200,
+      ease: 'Back.easeOut',
+    })
+    if (!this.audio?.muted) this.audio.tap()
+    this.countTimer = setTimeout(() => {
+      this.countTimer = 0
+      if (this.mode !== 'countdown' || !this.sceneAlive()) return
+      if (n > 1) this.tickCount(n - 1)
+      else this.finishPause()
+    }, 680)
+  }
+
+  abortCountdown() {
+    if (this.countTimer) {
+      clearTimeout(this.countTimer)
+      this.countTimer = 0
+    }
+    this.mode = 'paused'
+    if (this.pauseTitle) {
+      this.tweens.killTweensOf(this.pauseTitle)
+      this.pauseTitle.setText('PAUSED').setFontSize(64).setColor(COL.inkCss).setScale(1)
+    }
+    if (this.pauseSub) this.pauseSub.setText('Tap to continue')
+    this.bindPauseTap()
+  }
+
+  finishPause() {
+    if (!this.sceneAlive()) return
+    if (this.countTimer) {
+      clearTimeout(this.countTimer)
+      this.countTimer = 0
+    }
+    this.unbindPauseTap()
+    if (this.pauseTitle) this.tweens.killTweensOf(this.pauseTitle)
+    if (this.pauseCard) this.tweens.killTweensOf(this.pauseCard)
+    const layer = this.pauseLayer
+    this.pauseLayer = null
+    this.pauseCard = null
+    this.pauseTitle = null
+    this.pauseSub = null
+    layer?.destroy(true)
+    const back = this.pausedFrom || 'play'
+    this.pausedFrom = null
+    this.mode = back
+    if (this.hitDone) this.pumpHitStop()
+    else {
+      this.time.paused = false
+      this.thawTweens()
+    }
   }
 
   showModal(content, onOk) {
