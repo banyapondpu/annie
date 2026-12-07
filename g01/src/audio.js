@@ -90,5 +90,12 @@ export function createAudio() {
       tone(659, 0.09, 'triangle', 0.24, null, 0.09)
       tone(784, 0.16, 'triangle', 0.24, null, 0.18)
     },
+    // rank 1 = x5, 2 = x10, 3 = x20. Each step starts higher than the last.
+    tier(rank) {
+      const root = 660 + Math.max(0, rank - 1) * 90
+      tone(root, 0.055, 'square', 0.14)
+      tone(root * 1.25, 0.08, 'triangle', 0.18, null, 0.05)
+      tone(root * 1.5, 0.13, 'triangle', 0.16, null, 0.11)
+    },
   }
 }

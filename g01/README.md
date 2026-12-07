@@ -16,7 +16,7 @@ Open the local URL on a phone, or narrow the desktop window to a tall portrait s
 - **Tap a passport field** (photo, name, country, date, purpose, stamp) for a closer look. Flag it if it looks fishy.
 - **Arrow keys** or **A / D** do the same as the swipes.
 - Three hearts. A wrong stamp costs one. Lose them all and the shift ends.
-- A combo builds when you are right in a row. The payout is `100 + combo × 25`, and a caught alien is worth an extra 300.
+- A combo builds when you are right in a row. The payout is `100 + combo × 25`, then ×1.5 at x5, ×2 at x10, and ×3 at x20. A caught alien is worth an extra 300.
 - One **HINT** per day. A clean shift pays a bonus at the buzzer.
 - **Speaker** mutes the booth. **Pause** (two bars) stops the clock. **Waves** toggle vibration. Mute and vibration are saved separately in this browser (`g01-pretty-please-mute` and `g01-pretty-please-haptics`).
 - Leaving the app, hiding the tab, or the window losing focus pauses a live shift. The clock and animations stay put. When you come back, tap to continue, then a **3-2-1** countdown starts the line again. That auto-pause does not fire while a rule card or the day-one tutorial is open.

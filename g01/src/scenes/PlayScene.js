@@ -31,6 +31,28 @@ function pickLine(list) {
   return list[Math.floor(Math.random() * list.length)]
 }
 
+// Correct-stamp points are `100 + (streak - 1) * 25`, then multiplied by the
+// combo tier: x5 ×1.5, x10 ×2, x20 ×3. The highest tier holds until a mistake.
+function tierMult(combo) {
+  if (combo >= 20) return 3
+  if (combo >= 10) return 2
+  if (combo >= 5) return 1.5
+  return 1
+}
+
+const TIERS = {
+  5: { label: 'NICE!', tint: 0xffb703, rank: 1 },
+  10: { label: 'SHARP EYE!', tint: 0x3d7eff, rank: 2 },
+  20: { label: 'LEGEND!', tint: 0x7b61ff, rank: 3 },
+}
+
+function ruleMissCopy(person, problems, approve) {
+  if (person?.alien && approve) return PROBLEM_COPY.alien
+  const id = problems[0]
+  if (id && PROBLEM_COPY[id]) return PROBLEM_COPY[id]
+  return approve ? 'Should have denied' : 'They were fine!'
+}
+
 function mixCss(from, to, t) {
   const k = Math.max(0, Math.min(1, t))
   const channel = (shift) => {
@@ -247,6 +269,21 @@ export class PlayScene extends Phaser.Scene {
         emitting: false,
       })
       .setDepth(20)
+    // One emitter for ink dust, combo-tier bursts, and heart crumbs.
+    // Tint is set before each explode. Never create another emitter per stamp.
+    this.fx = this.add
+      .particles(0, 0, 'spark', {
+        speed: { min: 80, max: 280 },
+        angle: { min: 0, max: 360 },
+        scale: { start: 0.9, end: 0 },
+        lifespan: { min: 280, max: 520 },
+        gravityY: 60,
+        emitting: false,
+      })
+      .setDepth(35)
+    this.edgeDeny = this.makeEdgeGlow(0, COL.red)
+    this.edgeApprove = this.makeEdgeGlow(1, COL.green)
+    this.dangerFlash = this.add.rectangle(360, 640, 720, 1280, COL.red, 0).setDepth(25)
   }
 
   beginDay() {
@@ -485,7 +522,7 @@ export class PlayScene extends Phaser.Scene {
     stamp.setScale(1.3)
     stamp.setAngle(-22)
     this.bigStamp = stamp
-    this.burstInk(360, 960, approve ? COL.green : COL.red)
+    this.burstInk(stamp.x, stamp.y, approve ? COL.green : COL.red)
     this.tweens.add({
       targets: stamp,
       scale: 1,
@@ -502,27 +539,20 @@ export class PlayScene extends Phaser.Scene {
     })
   }
 
+  makeEdgeGlow(originX, color) {
+    const root = this.add.container(originX === 0 ? 0 : 720, 0).setDepth(15).setAlpha(0)
+    const bands = [0.55, 0.28, 0.12, 0.04]
+    bands.forEach((alpha, i) => {
+      const band = this.add.rectangle(0, 0, 34, 1280, color, alpha).setOrigin(originX, 0)
+      band.x = originX === 0 ? i * 34 : -i * 34
+      root.add(band)
+    })
+    return root
+  }
+
   burstInk(x, y, color) {
-    const dark = color === COL.green ? 0x0f7a38 : 0x9d1212
-    for (let i = 0; i < 18; i++) {
-      const ang = (Math.PI * 2 * i) / 18 + Math.random() * 0.22
-      const start = 100 + Math.random() * 16
-      const ink = i % 3 === 0 ? dark : color
-      const dot = this.add
-        .circle(x + Math.cos(ang) * start, y + Math.sin(ang) * start * 0.62, 5 + (i % 3) * 2, ink, 0.95)
-        .setDepth(35)
-      const dist = 28 + Math.random() * 64
-      this.tweens.add({
-        targets: dot,
-        x: x + Math.cos(ang) * (start + dist),
-        y: y + Math.sin(ang) * (start + dist) * 0.62 + 16,
-        alpha: 0,
-        scale: 0.2,
-        duration: 380 + Math.random() * 180,
-        ease: 'Quad.easeOut',
-        onComplete: () => dot.destroy(),
-      })
-    }
+    this.fx.setParticleTint(color)
+    this.fx.explode(16, x, y)
   }
 
   dismissTraveler(immediate = false) {
@@ -730,10 +760,13 @@ export class PlayScene extends Phaser.Scene {
     if (this.moved < 8) return
     this.card.x = CARD_X + dx
     this.card.y = CARD_Y + dy * 0.1
-    this.card.angle = Phaser.Math.Clamp(dx * 0.07, -14, 14)
+    this.card.angle = Phaser.Math.Clamp(dx * 0.09, -16, 16)
+    if (this.actor?.root) this.actor.root.angle = Phaser.Math.Clamp(dx * 0.035, -8, 8)
     const t = Phaser.Math.Clamp(dx / 150, -1, 1)
     this.washGood.setAlpha(Math.max(0, t) * 0.16)
     this.washBad.setAlpha(Math.max(0, -t) * 0.16)
+    this.edgeApprove.setAlpha(Math.max(0, t))
+    this.edgeDeny.setAlpha(Math.max(0, -t))
     this.stampYes.setAlpha(Math.max(0, t))
     this.stampNo.setAlpha(Math.max(0, -t))
     const yes = Math.max(0, t)
@@ -831,6 +864,11 @@ export class PlayScene extends Phaser.Scene {
     if (!this.audio.muted) this.audio.tap()
   }
 
+  clearDragGlow() {
+    this.edgeApprove?.setAlpha(0)
+    this.edgeDeny?.setAlpha(0)
+  }
+
   springCard() {
     if (!this.card || this.mode === 'resolve') return
     this.tweens.killTweensOf(this.card)
@@ -842,10 +880,19 @@ export class PlayScene extends Phaser.Scene {
       duration: 240,
       ease: 'Back.easeOut',
     })
+    if (this.actor?.root) {
+      this.tweens.add({
+        targets: this.actor.root,
+        angle: 0,
+        duration: 240,
+        ease: 'Back.easeOut',
+      })
+    }
     this.washGood?.setAlpha(0)
     this.washBad?.setAlpha(0)
     this.stampYes?.setAlpha(0)
     this.stampNo?.setAlpha(0)
+    this.clearDragGlow()
   }
 
   tryDecide(approve) {
@@ -883,6 +930,8 @@ export class PlayScene extends Phaser.Scene {
     this.hudPress = false
     this.washGood.setAlpha(0)
     this.washBad.setAlpha(0)
+    this.clearDragGlow()
+    if (this.actor?.root) this.actor.root.angle = 0
     this.exitTraveler(approve, correct)
 
     const stamp = approve ? this.stampYes : this.stampNo
@@ -890,26 +939,15 @@ export class PlayScene extends Phaser.Scene {
     other.setAlpha(0)
     stamp.setAlpha(0)
     this.slamStamp(approve)
-    this.tweens.add({
-      targets: this.card,
-      x: CARD_X,
-      y: CARD_Y,
-      angle: approve ? 4 : -4,
-      duration: 150,
-      ease: 'Cubic.easeOut',
-      onComplete: () => {
-        if (!this.sys?.isActive() || this.mode !== 'resolve' || !this.card) return
-        if (correct) this.hitStop(60, () => this.flyCard(approve))
-        else this.flyCard(approve, 240)
-      },
-    })
+    if (correct) this.hitStop(60, () => this.flyCard(approve))
+    else this.flyCard(approve, 280)
 
     if (problems.length) this.flashField(problems[0])
 
     if (correct) {
-      const gain = 100 + this.combo * 25
-      this.score += gain
       this.combo += 1
+      const gain = Math.round((100 + (this.combo - 1) * 25) * tierMult(this.combo))
+      this.score += gain
       if (this.score > this.best) {
         this.best = this.score
         writeBest(this.score)
@@ -919,6 +957,8 @@ export class PlayScene extends Phaser.Scene {
       if (this.combo % 5 === 0) this.haptics.combo()
       this.spawnFloat(`+${gain}`, COL.greenCss)
       if (this.combo >= 5) this.floatCombo(this.combo)
+      const tier = TIERS[this.combo]
+      if (tier) this.showTierBanner(tier)
       if (approve) {
         this.audio.approve()
         this.confetti.explode(22, 360, 640)
@@ -944,15 +984,15 @@ export class PlayScene extends Phaser.Scene {
       this.haptics.stamp()
       this.haptics.wrong()
       this.audio.wrong()
-      this.cameras.main.shake(180, 0.008)
+      this.cameras.main.shake(120, 0.008)
       this.flashScreen()
       this.redBits.explode(26, CARD_X, 640)
+      const copy = ruleMissCopy(person, problems, approve)
       if (person.alien && approve) {
         this.audio.squeak()
-        this.showToast('INVASION!', 'They slipped through!', 'alien')
+        this.showToast('INVASION!', copy, 'alien', 1100, 36)
       } else {
-        const sub = approve ? PROBLEM_COPY[problems[0]] || 'Should have denied' : 'They were fine!'
-        this.showToast('OOPS!', sub, 'bad')
+        this.showToast('OOPS!', copy, 'bad', 1100, 36)
       }
     }
     this.refreshHud()
@@ -967,11 +1007,12 @@ export class PlayScene extends Phaser.Scene {
     }
     this.tweens.add({
       targets: this.card,
-      x: CARD_X + (approve ? 980 : -980),
-      angle: approve ? 16 : -16,
+      x: CARD_X + (approve ? 1080 : -1080),
+      y: this.card.y - 40,
+      angle: approve ? 22 : -22,
       delay,
-      duration: 320,
-      ease: 'Cubic.easeIn',
+      duration: 280,
+      ease: 'Quint.easeIn',
       onComplete: () => {
         if (!this.sys?.isActive()) return
         this.clearCard()
@@ -1022,24 +1063,43 @@ export class PlayScene extends Phaser.Scene {
         onComplete: () => shard.destroy(true),
       })
     }
-    for (let i = 0; i < 6; i++) {
-      const crumb = this.add.circle(x, y, 3 + (i % 2), COL.red, 1).setDepth(41)
-      const ang = -Math.PI / 2 + (i - 2.5) * 0.45
-      this.tweens.add({
-        targets: crumb,
-        x: x + Math.cos(ang) * (28 + i * 6),
-        y: y + 20 + i * 4,
-        alpha: 0,
-        duration: 360,
-        ease: 'Quad.easeOut',
-        onComplete: () => crumb.destroy(),
-      })
-    }
+    this.fx.setParticleTint(COL.red)
+    this.fx.explode(8, x, y)
     this.time.delayedCall(460, () => {
       if (this.skipHeart == null || !this.sys?.isActive()) return
       this.skipHeart = null
       if (this.mode === 'over' || this.mode === 'boot') return
       this.drawHearts(false)
+    })
+  }
+
+  showTierBanner(tier) {
+    this.audio.tier(tier.rank)
+    this.fx.setParticleTint(tier.tint)
+    this.fx.explode(28, 360, 540)
+    const ink = `#${tier.tint.toString(16).padStart(6, '0')}`
+    const label = text(this, 360, 560, tier.label, tier.label.length > 8 ? 48 : 68, ink, {
+      stroke: '#243056',
+      strokeWidth: 10,
+    }).setDepth(37)
+    label.setScale(0.45)
+    this.tweens.add({
+      targets: label,
+      scale: 1.12,
+      duration: 220,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        if (!label.scene) return
+        this.tweens.add({ targets: label, scale: 1, duration: 140, ease: 'Quad.easeOut' })
+      },
+    })
+    this.tweens.add({
+      targets: label,
+      alpha: 0,
+      y: 500,
+      delay: 720,
+      duration: 280,
+      onComplete: () => label.destroy(),
     })
   }
 
@@ -1125,12 +1185,12 @@ export class PlayScene extends Phaser.Scene {
   }
 
   flashScreen() {
-    const flash = this.add.rectangle(360, 640, 720, 1280, COL.red, 0.38).setDepth(25)
+    this.tweens.killTweensOf(this.dangerFlash)
+    this.dangerFlash.setAlpha(0.38)
     this.tweens.add({
-      targets: flash,
+      targets: this.dangerFlash,
       alpha: 0,
-      duration: 280,
-      onComplete: () => flash.destroy(),
+      duration: 220,
     })
   }
 
@@ -1145,16 +1205,16 @@ export class PlayScene extends Phaser.Scene {
     })
   }
 
-  showToast(title, sub, tone) {
+  showToast(title, sub, tone, hold = 640, subSize = 26) {
     this.hideToast()
     const titleColor = tone === 'good' ? COL.greenCss : tone === 'alien' ? '#1FA85A' : COL.redCss
     const subColor = tone === 'bad' || tone === 'deny' ? COL.redCss : tone === 'alien' ? '#1FA85A' : COL.inkCss
     const root = this.add.container(360, 700).setDepth(26).setScale(0.7)
     root.add(text(this, 0, 0, title, 48, titleColor, { stroke: COL.creamCss, strokeWidth: 8 }))
     root.add(
-      text(this, 0, 54, sub, 26, subColor, {
+      text(this, 0, 58, sub, subSize, subColor, {
         stroke: COL.creamCss,
-        strokeWidth: 6,
+        strokeWidth: 8,
         wrap: 560,
       }),
     )
@@ -1163,7 +1223,7 @@ export class PlayScene extends Phaser.Scene {
     this.tweens.add({
       targets: root,
       alpha: 0,
-      delay: 640,
+      delay: hold,
       duration: 220,
       onComplete: () => {
         if (this.toast === root) this.toast = null
@@ -1370,6 +1430,8 @@ export class PlayScene extends Phaser.Scene {
     this.stampNo?.setAlpha(0)
     this.stampYes?.setScale(1)
     this.stampNo?.setScale(1)
+    this.clearDragGlow()
+    if (this.actor?.root) this.actor.root.angle = 0
   }
 
   freezeTweens() {
