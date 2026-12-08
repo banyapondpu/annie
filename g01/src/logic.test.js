@@ -11,6 +11,7 @@ import {
   mulberry32,
   problemsOf,
   rulesForDay,
+  shiftReport,
   tutorialPerson,
 } from './logic.js'
 
@@ -111,6 +112,39 @@ test('disguised aliens are denied and stay hidden before day 3', () => {
   assert.equal(decisionCorrect(alien, day, true), false)
   assert.equal(problemsOf(alien, early).includes('alien'), false)
   assert.match(introFor(day).body, /anomalies/i)
+})
+
+test('shift report ranks a bust, a sharp eye, and a legend', () => {
+  const bust = shiftReport({})
+  assert.equal(bust.title, 'Rookie Clerk')
+  assert.equal(bust.approved, false)
+  assert.deepEqual(shiftReport({ score: 399, day: 1, bestCombo: 4, aliens: 0 }), {
+    title: 'Rookie Clerk',
+    approved: false,
+    score: 399,
+    day: 1,
+    bestCombo: 4,
+    aliens: 0,
+  })
+  assert.equal(shiftReport({ score: 400, day: 1 }).title, 'Rookie Clerk')
+  assert.equal(shiftReport({ score: 400, day: 1 }).approved, true)
+  assert.equal(shiftReport({ score: 80, day: 2 }).approved, true)
+  assert.equal(shiftReport({ score: 80, bestCombo: 5 }).approved, true)
+
+  const sharp = shiftReport({ score: 1199, day: 3, bestCombo: 9, aliens: 0 })
+  assert.equal(sharp.title, 'Rookie Clerk')
+  assert.equal(shiftReport({ score: 1200 }).title, 'Sharp Eye')
+  assert.equal(shiftReport({ bestCombo: 10, score: 10 }).title, 'Sharp Eye')
+  assert.equal(shiftReport({ aliens: 1, score: 10, day: 3 }).title, 'Sharp Eye')
+  assert.equal(shiftReport({ day: 4, score: 10 }).title, 'Sharp Eye')
+  assert.equal(shiftReport({ score: 1200 }).approved, true)
+
+  assert.equal(shiftReport({ score: 2499, day: 6, bestCombo: 19 }).title, 'Sharp Eye')
+  assert.equal(shiftReport({ score: 2500 }).title, 'Border Legend')
+  assert.equal(shiftReport({ bestCombo: 20, score: 10 }).title, 'Border Legend')
+  assert.equal(shiftReport({ day: 7, score: 10 }).title, 'Border Legend')
+  assert.equal(shiftReport({ day: 8 }).approved, true)
+  assert.equal(shiftReport({ score: -20, day: 0, bestCombo: -3, aliens: -1 }).title, 'Rookie Clerk')
 })
 
 test('day one intro names the date', () => {

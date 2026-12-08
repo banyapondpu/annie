@@ -40,6 +40,20 @@ Today in the booth is **02 DEC 2026**. Each morning adds one rule. The shift tim
 
 Swipe the wrong way on a clean traveler, or wave a bad one through, and you lose a heart.
 
+## Shift report
+
+When the hearts run out, a 9:16 card sums up the shift: score, best, day reached, highest combo, aliens caught, and a rank.
+
+| Rank | How you earn it |
+| --- | --- |
+| Rookie Clerk | Still learning the booth |
+| Sharp Eye | 1,200 points, a x10 combo, an alien caught, or day 4 |
+| Border Legend | 2,500 points, a x20 combo, or day 7 |
+
+A short bust (day 1, combo under 5, no aliens, under 400 points) is stamped **DENIED**. Anything past that is stamped **APPROVED**.
+
+**SHARE** bounces at the bottom. It vibrates when vibration is on, then opens the device share sheet with a PNG of the card. If the browser cannot share a file, the game downloads the PNG and copies a note that includes https://annie-g01.vercel.app. Closing the share sheet does nothing else.
+
 ## Deploy on Vercel
 
 This folder is its own Vite app. In the Vercel project:

@@ -76,6 +76,8 @@ export class PlayScene extends Phaser.Scene {
     this.best = readBest()
     this.hearts = 3
     this.combo = 0
+    this.bestCombo = 0
+    this.aliensCaught = 0
     this.day = 1
     this.runSeed = 1 + Math.floor(Math.random() * 999983)
     this.mode = 'boot'
@@ -946,6 +948,7 @@ export class PlayScene extends Phaser.Scene {
 
     if (correct) {
       this.combo += 1
+      if (this.combo > this.bestCombo) this.bestCombo = this.combo
       const gain = Math.round((100 + (this.combo - 1) * 25) * tierMult(this.combo))
       this.score += gain
       if (this.score > this.best) {
@@ -969,6 +972,7 @@ export class PlayScene extends Phaser.Scene {
       }
       const alienCaught = person.alien && !approve
       if (alienCaught) {
+        this.aliensCaught += 1
         this.score += 300
         this.audio.squeak()
         this.spawnFloat('+300', '#1FA85A')
@@ -1400,7 +1404,13 @@ export class PlayScene extends Phaser.Scene {
     this.mode = 'over'
     const best = writeBest(this.score)
     this.time.delayedCall(650, () => {
-      this.scene.start('over', { score: this.score, best, day: this.day })
+      this.scene.start('over', {
+        score: this.score,
+        best,
+        day: this.day,
+        bestCombo: this.bestCombo,
+        aliens: this.aliensCaught,
+      })
     })
   }
 

@@ -443,6 +443,28 @@ export function overQuip(score) {
   return 'The stamp is still dry.'
 }
 
+function stat(value, fallback = 0) {
+  const n = Math.floor(Number(value))
+  return Number.isFinite(n) ? Math.max(fallback, n) : fallback
+}
+
+// Shift-report titles, checked from the top:
+// Border Legend — score ≥ 2500, best combo ≥ 20, or day ≥ 7
+// Sharp Eye — score ≥ 1200, best combo ≥ 10, an alien caught, or day ≥ 4
+// Rookie Clerk — everyone else
+// The stamp is DENIED only for a short bust: day 1, combo under 5, no aliens, score under 400.
+export function shiftReport(stats = {}) {
+  const score = stat(stats.score)
+  const day = stat(stats.day, 1)
+  const bestCombo = stat(stats.bestCombo)
+  const aliens = stat(stats.aliens)
+  let title = 'Rookie Clerk'
+  if (score >= 2500 || bestCombo >= 20 || day >= 7) title = 'Border Legend'
+  else if (score >= 1200 || bestCombo >= 10 || aliens >= 1 || day >= 4) title = 'Sharp Eye'
+  const approved = score >= 400 || day >= 2 || bestCombo >= 5 || aliens >= 1
+  return { title, approved, score, day, bestCombo, aliens }
+}
+
 export function formatScore(n) {
   return Math.max(0, Math.floor(n) || 0).toLocaleString('en-US')
 }

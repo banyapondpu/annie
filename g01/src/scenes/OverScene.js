@@ -1,7 +1,66 @@
 import Phaser from 'phaser'
 import { paintBackdrop } from '../art.js'
-import { formatScore, overQuip } from '../logic.js'
+import { createHaptics } from '../haptics.js'
+import { formatScore, overQuip, shiftReport } from '../logic.js'
 import { COL, text } from '../ui.js'
+
+const CARD_X = 72
+const CARD_Y = 48
+const CARD_W = 576
+const CARD_H = 1024
+const SHARE_URL = 'https://annie-g01.vercel.app'
+
+function shareBlurb(report) {
+  const stamp = report.approved ? 'APPROVED' : 'DENIED'
+  return `${report.title} — ${formatScore(report.score)} points, day ${report.day}, combo x${report.bestCombo}, aliens ${report.aliens}. ${stamp}. Play Pretty, Please! ${SHARE_URL}`
+}
+
+function canShareFile(file) {
+  try {
+    return typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })
+  } catch {
+    return false
+  }
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1500)
+}
+
+async function copyText(value) {
+  try {
+    await navigator.clipboard.writeText(value)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function imageToBlob(img) {
+  const canvas = document.createElement('canvas')
+  canvas.width = CARD_W
+  canvas.height = CARD_H
+  const ctx = canvas.getContext('2d')
+  const scaleX = img.width / 720
+  const scaleY = img.height / 1280
+  ctx.drawImage(
+    img,
+    CARD_X * scaleX,
+    CARD_Y * scaleY,
+    CARD_W * scaleX,
+    CARD_H * scaleY,
+    0,
+    0,
+    CARD_W,
+    CARD_H,
+  )
+  return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/png'))
+}
 
 export class OverScene extends Phaser.Scene {
   constructor() {
@@ -9,49 +68,187 @@ export class OverScene extends Phaser.Scene {
   }
 
   create(data) {
-    const score = data?.score || 0
-    const best = data?.best || 0
-    const day = data?.day || 1
+    this.report = shiftReport(data)
+    this.best = Math.max(0, Math.floor(Number(data?.best)) || 0)
+    this.sharing = false
+    this.haptics = this.registry.get('haptics') || createHaptics()
+    this.registry.set('haptics', this.haptics)
 
     const bg = this.add.graphics()
     paintBackdrop(bg)
 
-    const dim = this.add.rectangle(360, 640, 720, 1280, 0x14182b, 0.28)
+    this.buildCard()
+    this.buildButtons()
+    this.note = text(this, 360, 1104, '', 22, COL.inkCss, { stroke: COL.creamCss, strokeWidth: 6 }).setDepth(30)
+    this.note.setAlpha(0)
 
-    const stamp = this.add.container(360, 300)
+    this.onPointer = (pointer) => this.handlePointer(pointer)
+    this.input.on('pointerup', this.onPointer)
+    this.events.once('shutdown', () => {
+      this.input.off('pointerup', this.onPointer)
+      this.tweens.killAll()
+    })
+  }
+
+  buildCard() {
+    const report = this.report
+    const card = this.add.container(360, CARD_Y + CARD_H / 2).setDepth(2)
     const g = this.add.graphics()
-    g.fillStyle(COL.red, 1)
-    g.fillCircle(0, 0, 120)
+    g.fillStyle(COL.ink, 1)
+    g.fillRoundedRect(-288, -512, 576, 1024, 36)
+    g.fillStyle(COL.cream, 1)
+    g.fillRoundedRect(-276, -500, 552, 1000, 30)
+    g.fillStyle(COL.navy, 1)
+    g.fillRoundedRect(-276, -500, 552, 118, { tl: 30, tr: 30, bl: 0, br: 0 })
+    card.add(g)
+    card.add(text(this, 0, -468, 'GOOF GATE', 20, COL.creamCss))
+    card.add(text(this, 0, -430, 'SHIFT REPORT', 36, COL.creamCss))
+    card.add(text(this, 0, -330, report.title, 52, report.title === 'Border Legend' ? '#E09A00' : COL.inkCss))
+    card.add(text(this, 0, -270, overQuip(report.score), 24, COL.navyCss))
+    card.add(text(this, 0, -170, formatScore(report.score), 76, COL.inkCss))
+    card.add(text(this, 0, -112, 'POINTS', 22, COL.navyCss))
+    const bestColor = report.score >= this.best && report.score > 0 ? '#E09A00' : COL.inkCss
+    card.add(text(this, 0, -60, `BEST  ${formatScore(this.best)}`, 28, bestColor))
+    card.add(this.statPill(-176, 30, 'DAY', String(report.day)))
+    card.add(this.statPill(0, 30, 'COMBO', `x${report.bestCombo}`))
+    card.add(this.statPill(176, 30, 'ALIENS', String(report.aliens), true))
+    card.add(this.makeStamp(report.approved))
+    this.cardRoot = card
+  }
+
+  statPill(x, y, label, value, alien = false) {
+    const pill = this.add.container(x, y)
+    const g = this.add.graphics()
+    g.fillStyle(COL.cream, 1)
+    g.fillRoundedRect(-78, -48, 156, 108, 22)
+    g.lineStyle(4, alien ? 0x1fa85a : COL.navy, 1)
+    g.strokeRoundedRect(-78, -48, 156, 108, 22)
+    pill.add(g)
+    pill.add(text(this, 0, -18, label, 16, alien ? '#128A4A' : COL.navyCss))
+    pill.add(text(this, 0, 16, value, 32, COL.inkCss))
+    return pill
+  }
+
+  makeStamp(approved) {
+    const root = this.add.container(0, 300)
+    const g = this.add.graphics()
+    g.fillStyle(approved ? COL.green : COL.red, 1)
+    g.fillCircle(0, 0, 108)
     g.lineStyle(8, COL.cream, 0.95)
-    g.strokeCircle(0, 0, 96)
-    const word = text(this, 0, 0, 'CLOSED', 42, COL.creamCss)
-    stamp.add([g, word])
-    stamp.setAngle(-12)
-    stamp.setScale(1.4)
-    this.tweens.add({ targets: stamp, scale: 1, duration: 320, ease: 'Back.easeOut' })
+    g.strokeCircle(0, 0, 86)
+    g.lineStyle(3, COL.cream, 0.7)
+    g.strokeCircle(0, 0, 70)
+    const word = text(this, 0, 0, approved ? 'APPROVED' : 'DENIED', 32, COL.creamCss)
+    if (word.width > 150) word.setScale(150 / word.width)
+    root.add([g, word])
+    root.setAngle(-14)
+    root.setScale(1.35)
+    this.tweens.add({ targets: root, scale: 1, duration: 320, ease: 'Back.easeOut' })
+    return root
+  }
 
-    text(this, 360, 460, 'SHIFT OVER', 64, COL.inkCss)
-    text(this, 360, 530, overQuip(score), 30, COL.navyCss)
-    text(this, 360, 610, formatScore(score), 72, COL.inkCss)
-    text(this, 360, 662, 'POINTS', 24, COL.navyCss)
-    text(this, 360, 790, `BEST  ${formatScore(best)}`, 32, score >= best && score > 0 ? '#E09A00' : COL.inkCss)
-    text(this, 360, 845, `Reached day ${day}`, 26, COL.navyCss)
-
-    const btn = this.add.graphics()
-    btn.fillStyle(COL.navy, 1)
-    btn.fillRoundedRect(150, 930, 420, 96, 48)
-    text(this, 360, 978, 'TAP TO RETRY', 36, COL.creamCss)
-
-    const home = text(this, 360, 1088, 'HOME', 26, COL.inkCss)
-
-    this.input.once('pointerdown', (pointer) => {
-      const audio = this.registry.get('audio')
-      audio?.resume()
-      const homeBounds = home.getBounds()
-      if (homeBounds.contains(pointer.x, pointer.y)) this.scene.start('title')
-      else this.scene.start('play')
+  buildButtons() {
+    this.shareBtn = this.add.container(210, 1160).setDepth(6)
+    const shareG = this.add.graphics()
+    shareG.fillStyle(COL.gold, 1)
+    shareG.fillRoundedRect(-130, -40, 260, 80, 40)
+    shareG.lineStyle(4, COL.ink, 1)
+    shareG.strokeRoundedRect(-130, -40, 260, 80, 40)
+    const shareHit = this.add.rectangle(0, 0, 260, 80, 0xffffff, 0.001)
+    this.shareBtn.add([shareG, text(this, 0, 0, 'SHARE', 32, COL.inkCss), shareHit])
+    this.tweens.add({
+      targets: this.shareBtn,
+      scale: 1.06,
+      duration: 700,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
     })
 
-    void dim
+    this.retryBtn = this.add.container(510, 1160).setDepth(6)
+    const retryG = this.add.graphics()
+    retryG.fillStyle(COL.navy, 1)
+    retryG.fillRoundedRect(-120, -40, 240, 80, 40)
+    const retryHit = this.add.rectangle(0, 0, 240, 80, 0xffffff, 0.001)
+    this.retryBtn.add([retryG, text(this, 0, 0, 'RETRY', 32, COL.creamCss), retryHit])
+
+    this.homeText = text(this, 360, 1248, 'HOME', 24, COL.inkCss, { stroke: COL.creamCss, strokeWidth: 6 }).setDepth(6)
+  }
+
+  handlePointer(pointer) {
+    const audio = this.registry.get('audio')
+    audio?.resume()
+    if (this.shareBtn.getBounds().contains(pointer.x, pointer.y)) {
+      this.haptics.stamp()
+      this.shareCard()
+      return
+    }
+    if (this.homeText.getBounds().contains(pointer.x, pointer.y)) {
+      this.scene.start('title')
+      return
+    }
+    if (this.retryBtn.getBounds().contains(pointer.x, pointer.y)) this.scene.start('play')
+  }
+
+  showNote(message) {
+    this.tweens.killTweensOf(this.note)
+    this.note.setText(message).setAlpha(1)
+    this.tweens.add({
+      targets: this.note,
+      alpha: 0,
+      delay: 1400,
+      duration: 320,
+    })
+  }
+
+  cardFile() {
+    if (this.cardBlob) {
+      return Promise.resolve(new File([this.cardBlob], 'pretty-please-shift.png', { type: 'image/png' }))
+    }
+    return new Promise((resolve, reject) => {
+      this.game.renderer.snapshot((img) => {
+        if (!img) {
+          reject(new Error('snapshot failed'))
+          return
+        }
+        const ready = () => {
+          imageToBlob(img).then((blob) => {
+            if (!blob) {
+              reject(new Error('png failed'))
+              return
+            }
+            this.cardBlob = blob
+            resolve(new File([blob], 'pretty-please-shift.png', { type: 'image/png' }))
+          }, reject)
+        }
+        if (img.complete) ready()
+        else img.addEventListener('load', ready, { once: true })
+      }, 'image/png')
+    })
+  }
+
+  async shareCard() {
+    if (this.sharing) return
+    this.sharing = true
+    const text = shareBlurb(this.report)
+    try {
+      const file = await this.cardFile()
+      if (canShareFile(file)) {
+        try {
+          await navigator.share({ files: [file], title: 'Pretty, Please!', text })
+          return
+        } catch (err) {
+          if (err?.name === 'AbortError') return
+        }
+      }
+      downloadBlob(file, 'pretty-please-shift.png')
+      const copied = await copyText(text)
+      this.showNote(copied ? 'Card saved. Link copied.' : 'Card saved.')
+    } catch {
+      const copied = await copyText(text)
+      this.showNote(copied ? 'Link copied.' : 'Could not share.')
+    } finally {
+      this.sharing = false
+    }
   }
 }
