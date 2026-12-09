@@ -462,11 +462,140 @@ export function shiftReport(stats = {}) {
   if (score >= 2500 || bestCombo >= 20 || day >= 7) title = 'Border Legend'
   else if (score >= 1200 || bestCombo >= 10 || aliens >= 1 || day >= 4) title = 'Sharp Eye'
   const approved = score >= 400 || day >= 2 || bestCombo >= 5 || aliens >= 1
-  return { title, approved, score, day, bestCombo, aliens }
+  const report = { title, approved, score, day, bestCombo, aliens }
+  if (stats.daily) {
+    report.daily = true
+    report.dailyLabel = String(stats.dailyLabel || '')
+    report.streak = stat(stats.streak)
+    report.stamp = stat(stats.stamp)
+  }
+  return report
 }
 
 export function formatScore(n) {
   return Math.max(0, Math.floor(n) || 0).toLocaleString('en-US')
+}
+
+export function dateStamp(date = new Date()) {
+  return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate()
+}
+
+export function stampParts(stamp) {
+  const n = stat(stamp)
+  return { y: Math.floor(n / 10000), m: Math.floor((n % 10000) / 100), d: n % 100 }
+}
+
+export function formatStamp(stamp) {
+  return formatDate(stampParts(stamp))
+}
+
+export function previousStamp(stamp) {
+  const { y, m, d } = stampParts(stamp)
+  const dt = new Date(y, m - 1, d)
+  dt.setDate(dt.getDate() - 1)
+  return dateStamp(dt)
+}
+
+// Mix YYYYMMDD into a uint32 seed for mulberry32. Same date, same seed.
+export function dailySeed(stamp) {
+  let h = stat(stamp) >>> 0
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d)
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b)
+  h = (h ^ (h >>> 16)) >>> 0
+  return h || 1
+}
+
+export function openDaily(stamp) {
+  const seed = dailySeed(stamp)
+  const rng = mulberry32(seed)
+  const bannedCountry = pick(COUNTRIES, rng)
+  const allowedPurposes = shuffle(PURPOSES, rng).slice(0, 4)
+  const rules = {
+    day: 1,
+    daily: true,
+    checkExpiry: true,
+    checkName: true,
+    checkCountry: true,
+    bannedCountry,
+    checkPhoto: true,
+    checkStamp: true,
+    checkPurpose: true,
+    checkAlien: true,
+    alienChance: 0.3,
+    allowedPurposes,
+    seconds: 30,
+    badChance: 0.6,
+  }
+  return {
+    stamp: stat(stamp),
+    seed,
+    rules,
+    nextTraveler() {
+      return buildTraveler(rules, rng)
+    },
+  }
+}
+
+export function dailyBestKey(stamp) {
+  return `g01-pretty-please-daily-${stat(stamp)}`
+}
+
+const STREAK_KEY = 'g01-pretty-please-streak'
+
+export function readDailyBest(stamp) {
+  try {
+    const n = Number(localStorage.getItem(dailyBestKey(stamp)) || 0)
+    return Number.isFinite(n) ? n : 0
+  } catch {
+    return 0
+  }
+}
+
+export function writeDailyBest(stamp, score) {
+  const best = Math.max(readDailyBest(stamp), Math.floor(score) || 0)
+  try {
+    localStorage.setItem(dailyBestKey(stamp), String(best))
+  } catch {
+    /* private mode */
+  }
+  return best
+}
+
+export function readStreak() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STREAK_KEY) || 'null')
+    if (!raw || !Number.isFinite(Number(raw.last)) || !Number.isFinite(Number(raw.count))) return null
+    return { last: Number(raw.last), count: Number(raw.count) }
+  } catch {
+    return null
+  }
+}
+
+function writeStreak(record) {
+  try {
+    localStorage.setItem(STREAK_KEY, JSON.stringify({ last: record.last, count: record.count }))
+  } catch {
+    /* private mode */
+  }
+}
+
+export function nextStreak(today, record) {
+  if (!record || record.last == null || !(record.count > 0)) return { last: today, count: 1 }
+  if (record.last === today) return { last: today, count: record.count }
+  if (record.last === previousStamp(today)) return { last: today, count: record.count + 1 }
+  return { last: today, count: 1 }
+}
+
+export function visibleStreak(today, record = readStreak()) {
+  if (!record || record.last == null || !(record.count > 0)) return 0
+  if (record.last === today || record.last === previousStamp(today)) return record.count
+  return 0
+}
+
+export function commitStreak(today) {
+  const next = nextStreak(today, readStreak())
+  writeStreak(next)
+  return next
 }
 
 export function readBest() {

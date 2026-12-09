@@ -11,8 +11,19 @@ import {
   mulberry32,
   problemsOf,
   rulesForDay,
+  commitStreak,
+  dailyBestKey,
+  dailySeed,
+  dateStamp,
+  formatStamp,
+  nextStreak,
+  openDaily,
+  previousStamp,
+  readDailyBest,
   shiftReport,
   tutorialPerson,
+  visibleStreak,
+  writeDailyBest,
 } from './logic.js'
 
 test('today label is fixed and readable', () => {
@@ -145,6 +156,69 @@ test('shift report ranks a bust, a sharp eye, and a legend', () => {
   assert.equal(shiftReport({ day: 7, score: 10 }).title, 'Border Legend')
   assert.equal(shiftReport({ day: 8 }).approved, true)
   assert.equal(shiftReport({ score: -20, day: 0, bestCombo: -3, aliens: -1 }).title, 'Rookie Clerk')
+})
+
+test('one date always deals the same daily line', () => {
+  const first = openDaily(20261209)
+  const second = openDaily(20261209)
+  const take = (run) =>
+    Array.from({ length: 8 }, () => {
+      const person = run.nextTraveler()
+      return [person.name, person.country, person.purpose, person.expired, person.alien, person.hasStamp]
+    })
+  assert.equal(first.seed, second.seed)
+  assert.equal(first.seed, dailySeed(20261209))
+  assert.notEqual(dailySeed(20261209), dailySeed(20261210))
+  assert.equal(first.rules.seconds, 30)
+  assert.equal(first.rules.checkPhoto, true)
+  assert.equal(first.rules.checkStamp, true)
+  assert.equal(first.rules.checkPurpose, true)
+  assert.equal(first.rules.checkAlien, true)
+  assert.deepEqual(first.rules.bannedCountry, second.rules.bannedCountry)
+  assert.deepEqual(first.rules.allowedPurposes, second.rules.allowedPurposes)
+  assert.deepEqual(take(first), take(second))
+  const other = openDaily(20270101)
+  const otherLine = Array.from({ length: 8 }, () => other.nextTraveler().name)
+  const sameLine = take(openDaily(20261209)).map((row) => row[0])
+  assert.notDeepEqual(sameLine, otherLine)
+})
+
+test('a skipped day resets the streak to 1', () => {
+  assert.equal(previousStamp(20261209), 20261208)
+  assert.equal(previousStamp(20260301), 20260228)
+  assert.equal(previousStamp(20240301), 20240229)
+  assert.equal(formatStamp(20261209), '09 DEC 2026')
+  assert.deepEqual(nextStreak(20261209, null), { last: 20261209, count: 1 })
+  assert.deepEqual(nextStreak(20261209, { last: 20261208, count: 4 }), { last: 20261209, count: 5 })
+  assert.deepEqual(nextStreak(20261209, { last: 20261209, count: 5 }), { last: 20261209, count: 5 })
+  assert.deepEqual(nextStreak(20261209, { last: 20261207, count: 9 }), { last: 20261209, count: 1 })
+  assert.deepEqual(nextStreak(20260301, { last: 20260228, count: 2 }), { last: 20260301, count: 3 })
+  assert.equal(visibleStreak(20261209, { last: 20261208, count: 4 }), 4)
+  assert.equal(visibleStreak(20261209, { last: 20261207, count: 9 }), 0)
+  assert.equal(dailyBestKey(20261209), 'g01-pretty-please-daily-20261209')
+})
+
+test('daily best is stored under the date key', () => {
+  const memory = new Map()
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem(key) {
+        return memory.has(key) ? memory.get(key) : null
+      },
+      setItem(key, value) {
+        memory.set(key, String(value))
+      },
+    },
+  })
+  assert.equal(readDailyBest(20261209), 0)
+  assert.equal(writeDailyBest(20261209, 1850), 1850)
+  assert.equal(writeDailyBest(20261209, 400), 1850)
+  assert.equal(memory.get('g01-pretty-please-daily-20261209'), '1850')
+  assert.equal(readDailyBest(20261210), 0)
+  assert.deepEqual(commitStreak(20261208), { last: 20261208, count: 1 })
+  assert.deepEqual(commitStreak(20261210), { last: 20261210, count: 1 })
+  assert.equal(dateStamp(new Date(2026, 11, 9)), 20261209)
 })
 
 test('day one intro names the date', () => {

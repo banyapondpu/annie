@@ -11,6 +11,10 @@ const CARD_H = 1024
 const SHARE_URL = 'https://annie-g01.vercel.app'
 
 function shareBlurb(report) {
+  if (report.daily) {
+    const short = String(report.dailyLabel || '').split(' ').slice(0, 2).join(' ')
+    return `Daily ${short}: ${formatScore(report.score)} pts — beat me! ${SHARE_URL}`
+  }
   const stamp = report.approved ? 'APPROVED' : 'DENIED'
   return `${report.title} — ${formatScore(report.score)} points, day ${report.day}, combo x${report.bestCombo}, aliens ${report.aliens}. ${stamp}. Play Pretty, Please! ${SHARE_URL}`
 }
@@ -102,9 +106,13 @@ export class OverScene extends Phaser.Scene {
     g.fillRoundedRect(-276, -500, 552, 118, { tl: 30, tr: 30, bl: 0, br: 0 })
     card.add(g)
     card.add(text(this, 0, -468, 'GOOF GATE', 20, COL.creamCss))
-    card.add(text(this, 0, -430, 'SHIFT REPORT', 36, COL.creamCss))
-    card.add(text(this, 0, -330, report.title, 52, report.title === 'Border Legend' ? '#E09A00' : COL.inkCss))
-    card.add(text(this, 0, -270, overQuip(report.score), 24, COL.navyCss))
+    card.add(text(this, 0, report.daily ? -442 : -430, 'SHIFT REPORT', 36, COL.creamCss))
+    if (report.daily) {
+      card.add(text(this, 0, -404, `DAILY · ${report.dailyLabel}`, 18, '#FFE08A'))
+    }
+    card.add(text(this, 0, report.daily ? -312 : -330, report.title, 52, report.title === 'Border Legend' ? '#E09A00' : COL.inkCss))
+    card.add(text(this, 0, report.daily ? -258 : -270, overQuip(report.score), 24, COL.navyCss))
+    if (report.daily) card.add(text(this, 0, 168, `🔥 streak ${report.streak}`, 28, '#E09A00'))
     card.add(text(this, 0, -170, formatScore(report.score), 76, COL.inkCss))
     card.add(text(this, 0, -112, 'POINTS', 22, COL.navyCss))
     const bestColor = report.score >= this.best && report.score > 0 ? '#E09A00' : COL.inkCss
@@ -187,7 +195,16 @@ export class OverScene extends Phaser.Scene {
       this.scene.start('title')
       return
     }
-    if (this.retryBtn.getBounds().contains(pointer.x, pointer.y)) this.scene.start('play')
+    if (this.retryBtn.getBounds().contains(pointer.x, pointer.y)) {
+      if (this.report.daily) {
+        this.scene.start('play', {
+          daily: true,
+          stamp: this.report.stamp,
+          dailyLabel: this.report.dailyLabel,
+          streak: this.report.streak,
+        })
+      } else this.scene.start('play')
+    }
   }
 
   showNote(message) {

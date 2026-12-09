@@ -7,6 +7,9 @@ import {
   TODAY_LABEL,
   buildTraveler,
   decisionCorrect,
+  openDaily,
+  readDailyBest,
+  writeDailyBest,
   introFor,
   problemsOf,
   readBest,
@@ -71,15 +74,20 @@ export class PlayScene extends Phaser.Scene {
     super('play')
   }
 
-  create() {
+  create(data = {}) {
+    this.daily = !!data.daily
+    this.dailyStamp = data.stamp || 0
+    this.dailyLabel = data.dailyLabel || ''
+    this.streak = data.streak || 0
     this.score = 0
-    this.best = readBest()
+    this.best = this.daily ? readDailyBest(this.dailyStamp) : readBest()
     this.hearts = 3
     this.combo = 0
     this.bestCombo = 0
     this.aliensCaught = 0
     this.day = 1
-    this.runSeed = 1 + Math.floor(Math.random() * 999983)
+    this.dailyRun = this.daily ? openDaily(this.dailyStamp) : null
+    this.runSeed = this.daily ? this.dailyRun.seed : 1 + Math.floor(Math.random() * 999983)
     this.mode = 'boot'
     this.card = null
     this.person = null
@@ -98,7 +106,7 @@ export class PlayScene extends Phaser.Scene {
     this.hitLeft = 0
     this.hitTimer = 0
     this.countTimer = 0
-    this.rules = rulesForDay(1, this.runSeed)
+    this.rules = this.daily ? this.dailyRun.rules : rulesForDay(1, this.runSeed)
     this.timeLeft = this.rules.seconds
     this.audio = this.registry.get('audio') || createAudio()
     this.registry.set('audio', this.audio)
@@ -290,21 +298,30 @@ export class PlayScene extends Phaser.Scene {
 
   beginDay() {
     this.dayEnding = false
-    this.rules = rulesForDay(this.day, this.runSeed)
+    this.rules = this.daily ? this.dailyRun.rules : rulesForDay(this.day, this.runSeed)
     this.timeLeft = this.rules.seconds
     this.mistakesThisDay = 0
-    this.hintsLeft = 1
+    this.hintsLeft = this.daily ? 0 : 1
     this.timerWarned = false
     this.tweens.killTweensOf(this.timerText)
     this.timerText.setScale(1)
     this.layoutPoster()
     this.layoutRules()
     this.refreshHud()
+    if (this.daily) {
+      this.startShift()
+      return
+    }
     const intro = introFor(this.rules)
     this.showModal(intro, () => {
       if (this.day === 1) this.startTutorial()
       else this.startShift()
     })
+  }
+
+  nextPerson() {
+    if (this.daily) return this.dailyRun.nextTraveler()
+    return buildTraveler(this.rules, Math.random)
   }
 
   layoutRules() {
@@ -350,7 +367,7 @@ export class PlayScene extends Phaser.Scene {
     this.tutorialExpect = true
     this.mode = 'play'
     this.setLegend()
-    this.spawn(buildTraveler(this.rules, Math.random))
+    this.spawn(this.nextPerson())
   }
 
   applyCoach() {
@@ -380,7 +397,7 @@ export class PlayScene extends Phaser.Scene {
     this.coachText.setVisible(false)
     this.denyLegend.setVisible(true)
     this.approveLegend.setVisible(true)
-    this.hintBtn.setVisible(true)
+    this.hintBtn.setVisible(!this.daily)
     this.refreshHint()
   }
 
@@ -607,7 +624,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   refreshHud() {
-    this.dayText.setText(`DAY ${this.day}`)
+    this.dayText.setText(this.daily ? 'DAILY' : `DAY ${this.day}`)
     this.scoreText.setText(formatScore(this.score))
     this.scoreText.setColor(this.score > this.best ? '#E09A00' : COL.inkCss)
     this.comboText.setText(this.combo >= 2 ? `x${this.combo}` : '')
@@ -1150,7 +1167,7 @@ export class PlayScene extends Phaser.Scene {
         this.tutorialStep = null
         this.mode = 'play'
         this.setLegend()
-        this.spawn(buildTraveler(this.rules, Math.random))
+        this.spawn(this.nextPerson())
         return
       }
       this.mode = 'tutorial'
@@ -1159,7 +1176,7 @@ export class PlayScene extends Phaser.Scene {
       return
     }
     this.mode = 'play'
-    this.spawn(buildTraveler(this.rules, Math.random))
+    this.spawn(this.nextPerson())
   }
 
   flashField(id) {
@@ -1377,13 +1394,17 @@ export class PlayScene extends Phaser.Scene {
     this.score += bonus
     if (this.score > this.best) {
       this.best = this.score
-      writeBest(this.score)
+      if (!this.daily) writeBest(this.score)
     }
     this.refreshHud()
     this.haptics.day()
     this.audio.day()
     this.clearCard()
     this.dismissTraveler(true)
+    if (this.daily) {
+      this.endRun()
+      return
+    }
     const slips = this.mistakesThisDay
     this.showModal(
       {
@@ -1402,15 +1423,35 @@ export class PlayScene extends Phaser.Scene {
   gameOver() {
     if (this.mode === 'over') return
     this.mode = 'over'
-    const best = writeBest(this.score)
-    this.time.delayedCall(650, () => {
-      this.scene.start('over', {
-        score: this.score,
-        best,
-        day: this.day,
-        bestCombo: this.bestCombo,
-        aliens: this.aliensCaught,
-      })
+    this.endRun()
+  }
+
+  endRun() {
+    if (this.runEnded) return
+    this.runEnded = true
+    this.mode = 'over'
+    const payload = this.daily
+      ? {
+          score: this.score,
+          best: writeDailyBest(this.dailyStamp, this.score),
+          day: 1,
+          bestCombo: this.bestCombo,
+          aliens: this.aliensCaught,
+          daily: true,
+          dailyLabel: this.dailyLabel,
+          streak: this.streak,
+          stamp: this.dailyStamp,
+        }
+      : {
+          score: this.score,
+          best: writeBest(this.score),
+          day: this.day,
+          bestCombo: this.bestCombo,
+          aliens: this.aliensCaught,
+        }
+    this.time.delayedCall(this.hearts <= 0 ? 650 : 280, () => {
+      if (!this.sceneAlive()) return
+      this.scene.start('over', payload)
     })
   }
 

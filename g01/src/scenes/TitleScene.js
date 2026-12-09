@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { createAudio } from '../audio.js'
 import { makeTraveler, paintBackdrop } from '../art.js'
-import { formatScore, readBest } from '../logic.js'
+import { commitStreak, dateStamp, formatScore, formatStamp, readBest, readStreak, visibleStreak } from '../logic.js'
 import { COL, text } from '../ui.js'
 
 const CAST = [
@@ -113,24 +113,52 @@ export class TitleScene extends Phaser.Scene {
     deny.setAngle(-6)
     ok.setAngle(6)
 
-    const start = text(this, 360, 1100, 'TAP TO START', 40, COL.creamCss, {
-      stroke: COL.navyCss,
-      strokeWidth: 8,
-    })
+    this.playBtn = this.makeButton(188, 1092, 250, 78, COL.navy, 'PLAY', '', COL.creamCss)
+    const today = dateStamp(new Date())
+    this.dailyBtn = this.makeButton(500, 1092, 300, 96, COL.gold, 'DAILY', formatStamp(today), COL.inkCss)
     this.tweens.add({
-      targets: start,
-      scale: 1.06,
-      duration: 600,
+      targets: this.playBtn,
+      scale: 1.04,
+      duration: 700,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
     })
 
-    text(this, 360, 1188, `BEST  ${formatScore(readBest())}`, 26, COL.inkCss)
+    const streak = visibleStreak(today, readStreak())
+    if (streak > 0) text(this, 360, 1186, `🔥 streak ${streak}`, 26, '#E09A00')
+    text(this, 360, streak > 0 ? 1232 : 1196, `BEST  ${formatScore(readBest())}`, 26, COL.inkCss)
 
-    this.input.once('pointerdown', () => {
+    this.onPointer = (pointer) => {
       audio.resume()
-      this.scene.start('play')
-    })
+      if (this.dailyBtn.getBounds().contains(pointer.x, pointer.y)) {
+        const stamp = dateStamp(new Date())
+        const next = commitStreak(stamp)
+        this.scene.start('play', {
+          daily: true,
+          stamp,
+          dailyLabel: formatStamp(stamp),
+          streak: next.count,
+        })
+        return
+      }
+      if (this.playBtn.getBounds().contains(pointer.x, pointer.y)) this.scene.start('play')
+    }
+    this.input.on('pointerup', this.onPointer)
+    this.events.once('shutdown', () => this.input.off('pointerup', this.onPointer))
+  }
+
+  makeButton(x, y, w, h, fill, label, sub, labelColor) {
+    const root = this.add.container(x, y).setDepth(5)
+    const g = this.add.graphics()
+    g.fillStyle(fill, 1)
+    g.fillRoundedRect(-w / 2, -h / 2, w, h, h / 2)
+    g.lineStyle(4, COL.ink, 1)
+    g.strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2)
+    root.add(g)
+    root.add(text(this, 0, sub ? -16 : 0, label, 32, labelColor))
+    if (sub) root.add(text(this, 0, 18, sub, 16, COL.navyCss))
+    root.add(this.add.rectangle(0, 0, w, h, 0xffffff, 0.001))
+    return root
   }
 }

@@ -40,6 +40,16 @@ Today in the booth is **02 DEC 2026**. Each morning adds one rule. The shift tim
 
 Swipe the wrong way on a clean traveler, or wave a bad one through, and you lose a heart.
 
+## Daily Challenge
+
+Tap **DAILY** on the title screen. The date under the button is your local date (`09 DEC 2026`). Everyone who plays that calendar day gets the same line: the seed is `YYYYMMDD` mixed into the game's randomizer, which picks the banned country, the allowed purposes, and every traveler.
+
+A daily shift is one round. Every rule is on, the clock is 30 seconds, and you have 3 hearts. There is no tutorial and no hint. Passport dates still use booth today, **02 DEC 2026**.
+
+Your best for that date is saved as `g01-pretty-please-daily-YYYYMMDD`. A run on the next calendar day continues the streak stored in `g01-pretty-please-streak`. Skip a day and the next run starts the streak over at 1. The title shows `🔥 streak N` while the streak is still alive.
+
+The shift report adds a `DAILY · 09 DEC 2026` badge and the streak. Sharing a daily card says `Daily 09 DEC: 1,850 pts — beat me!` and still includes https://annie-g01.vercel.app.
+
 ## Shift report
 
 When the hearts run out, a 9:16 card sums up the shift: score, best, day reached, highest combo, aliens caught, and a rank.
