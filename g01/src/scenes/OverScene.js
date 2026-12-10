@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { paintBackdrop } from '../art.js'
 import { createHaptics } from '../haptics.js'
+import { maybeMountInstallHint } from '../installHint.js'
 import { formatScore, overQuip, shiftReport } from '../logic.js'
 import { COL, text } from '../ui.js'
 
@@ -92,6 +93,7 @@ export class OverScene extends Phaser.Scene {
       this.input.off('pointerup', this.onPointer)
       this.tweens.killAll()
     })
+    if (this.report.daily) maybeMountInstallHint()
   }
 
   buildCard() {

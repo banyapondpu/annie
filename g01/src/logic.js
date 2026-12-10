@@ -158,7 +158,13 @@ function fullName(rng) {
   return `${pick(FIRST, rng)} ${pick(LAST, rng)}`
 }
 
-export function makeCleanPerson(rules, rng = Math.random) {
+export function compareDates(a, b) {
+  if (a.y !== b.y) return a.y - b.y
+  if (a.m !== b.m) return a.m - b.m
+  return a.d - b.d
+}
+
+export function makeCleanPerson(rules, rng = Math.random, today = TODAY) {
   const traits = randomTraits(rng)
   const name = fullName(rng)
   let country = pick(COUNTRIES, rng)
@@ -167,7 +173,7 @@ export function makeCleanPerson(rules, rng = Math.random) {
     country = pick(ok, rng)
   }
   const purpose = rules.checkPurpose ? pick(rules.allowedPurposes, rng) : pick(PURPOSES, rng)
-  const expiry = shiftDate(TODAY, 30 + Math.floor(rng() * 420))
+  const expiry = shiftDate(today, 30 + Math.floor(rng() * 420))
   return {
     traits,
     photoTraits: { ...traits },
@@ -185,7 +191,7 @@ export function makeCleanPerson(rules, rng = Math.random) {
   }
 }
 
-export function injectProblem(person, type, rules, rng = Math.random) {
+export function injectProblem(person, type, rules, rng = Math.random, today = TODAY) {
   const next = {
     ...person,
     traits: { ...person.traits },
@@ -193,7 +199,7 @@ export function injectProblem(person, type, rules, rng = Math.random) {
     problem: type,
   }
   if (type === 'expiry') {
-    const expiry = shiftDate(TODAY, -(12 + Math.floor(rng() * 520)))
+    const expiry = shiftDate(today, -(12 + Math.floor(rng() * 520)))
     next.expiry = expiry
     next.expiryLabel = formatDate(expiry)
     next.expired = true
@@ -254,11 +260,11 @@ export function disguiseAlien(person, rules, rng = Math.random) {
   return next
 }
 
-export function buildTraveler(rules, rng = Math.random) {
-  let person = makeCleanPerson(rules, rng)
+export function buildTraveler(rules, rng = Math.random, today = TODAY) {
+  let person = makeCleanPerson(rules, rng, today)
   if (rng() < rules.badChance) {
     const type = pick(activeProblems(rules), rng)
-    person = injectProblem(person, type, rules, rng)
+    person = injectProblem(person, type, rules, rng, today)
   }
   if (rules.checkAlien && rng() < rules.alienChance) person = disguiseAlien(person, rules, rng)
   return person
@@ -526,13 +532,74 @@ export function openDaily(stamp) {
     seconds: 30,
     badChance: 0.6,
   }
+  const today = stampParts(stat(stamp))
   return {
     stamp: stat(stamp),
     seed,
     rules,
+    today,
+    todayLabel: formatStamp(stat(stamp)),
     nextTraveler() {
-      return buildTraveler(rules, rng)
+      return buildTraveler(rules, rng, today)
     },
+  }
+}
+
+export const INSTALL_DISMISS_KEY = 'g01-pretty-please-install-dismissed'
+export const DAILY_PLAYS_KEY = 'g01-pretty-please-daily-plays'
+
+export function gateInstallHint({ playCount = 0, dismissed = false, standalone = false } = {}) {
+  return Number(playCount) >= 2 && !dismissed && !standalone
+}
+
+export function bumpDailyPlays(stamp, stored) {
+  const [countRaw, lastRaw] = String(stored ?? '').split(':')
+  const count = Number(countRaw) || 0
+  const last = Number(lastRaw) || 0
+  const day = stat(stamp)
+  if (last === day && count > 0) return { playCount: count, stored: `${count}:${day}` }
+  const playCount = count + 1
+  return { playCount, stored: `${playCount}:${day}` }
+}
+
+export function readDailyPlayCount() {
+  try {
+    const [countRaw] = String(localStorage.getItem(DAILY_PLAYS_KEY) || '').split(':')
+    return Number(countRaw) || 0
+  } catch {
+    return 0
+  }
+}
+
+export function recordDailyPlay(stamp) {
+  let stored = null
+  try {
+    stored = localStorage.getItem(DAILY_PLAYS_KEY)
+  } catch {
+    stored = null
+  }
+  const next = bumpDailyPlays(stamp, stored)
+  try {
+    localStorage.setItem(DAILY_PLAYS_KEY, next.stored)
+  } catch {
+    /* private mode */
+  }
+  return next.playCount
+}
+
+export function installDismissed() {
+  try {
+    return localStorage.getItem(INSTALL_DISMISS_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function dismissInstallHint() {
+  try {
+    localStorage.setItem(INSTALL_DISMISS_KEY, '1')
+  } catch {
+    /* private mode */
   }
 }
 

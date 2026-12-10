@@ -64,6 +64,12 @@ A short bust (day 1, combo under 5, no aliens, under 400 points) is stamped **DE
 
 **SHARE** bounces at the bottom. It vibrates when vibration is on, then opens the device share sheet with a PNG of the card. If the browser cannot share a file, the game downloads the PNG and copies a note that includes https://annie-g01.vercel.app. Closing the share sheet does nothing else.
 
+## Phone and install
+
+The page is a portrait PWA. Add it to the home screen and the daily streak stays one tap away. After the second daily you play, the title and the daily shift report offer that hint. Dismissing it is saved as `g01-pretty-please-install-dismissed`. How many daily days you have started is saved as `g01-pretty-please-daily-plays`.
+
+On Android the hint uses the browser install prompt. On iPhone it explains Share, then Add to Home Screen. A service worker precaches the build so the next open works offline. The canvas stays inside the notch and the home bar, and it ignores pull-to-refresh and pinch zoom.
+
 ## Deploy on Vercel
 
 This folder is its own Vite app. In the Vercel project:

@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  TODAY,
   TODAY_LABEL,
+  bumpDailyPlays,
+  compareDates,
   buildTraveler,
   decisionCorrect,
   disguiseAlien,
@@ -16,6 +19,7 @@ import {
   dailySeed,
   dateStamp,
   formatStamp,
+  gateInstallHint,
   nextStreak,
   openDaily,
   previousStamp,
@@ -226,4 +230,37 @@ test('day one intro names the date', () => {
   assert.match(intro.body, /02 DEC 2026/)
   assert.match(intro.body, /LEFT/)
   assert.match(intro.body, /RIGHT/)
+})
+
+test('daily passports use that calendar day and campaign stays 02 DEC 2026', () => {
+  assert.equal(TODAY_LABEL, '02 DEC 2026')
+  const campaign = makeCleanPerson(rulesForDay(1, 2), mulberry32(3))
+  assert.ok(compareDates(campaign.expiry, TODAY) > 0)
+  const run = openDaily(20260715)
+  assert.equal(run.todayLabel, '15 JUL 2026')
+  let expired = 0
+  let clean = 0
+  for (let i = 0; i < 40; i++) {
+    const person = run.nextTraveler()
+    if (person.expired) {
+      expired += 1
+      assert.ok(compareDates(person.expiry, run.today) < 0, person.expiryLabel)
+    } else {
+      clean += 1
+      assert.ok(compareDates(person.expiry, run.today) > 0, person.expiryLabel)
+    }
+  }
+  assert.ok(expired > 0)
+  assert.ok(clean > 0)
+})
+
+test('install hint waits for a second daily play and remembers dismissal', () => {
+  assert.equal(gateInstallHint({ playCount: 1, dismissed: false, standalone: false }), false)
+  assert.equal(gateInstallHint({ playCount: 2, dismissed: false, standalone: false }), true)
+  assert.equal(gateInstallHint({ playCount: 5, dismissed: true, standalone: false }), false)
+  assert.equal(gateInstallHint({ playCount: 5, dismissed: false, standalone: true }), false)
+  assert.deepEqual(bumpDailyPlays(20261209, null), { playCount: 1, stored: '1:20261209' })
+  assert.deepEqual(bumpDailyPlays(20261209, '1:20261209'), { playCount: 1, stored: '1:20261209' })
+  assert.deepEqual(bumpDailyPlays(20261210, '1:20261209'), { playCount: 2, stored: '2:20261210' })
+  assert.equal(gateInstallHint({ playCount: bumpDailyPlays(20261210, '1:20261209').playCount }), true)
 })

@@ -1,6 +1,6 @@
-import { paintBust, makeTraveler } from './flat.js'
+import { paintBust, makeTraveler, releaseTraveler, takeTraveler } from './flat.js'
 
-export { makeTraveler }
+export { makeTraveler, releaseTraveler, takeTraveler }
 
 export function drawHeart(g, x, y, s, color) {
   g.fillStyle(color, 1)
@@ -258,16 +258,45 @@ function drawHairFront(g, t, cx, cy, hrX, hrY, s, w) {
   }
 }
 
+let scratchGraphics = null
+
+function scratch(scene) {
+  if (!scratchGraphics || !scratchGraphics.scene) scratchGraphics = scene.make.graphics({ add: false })
+  scratchGraphics.clear()
+  return scratchGraphics
+}
+
+function portraitKey(traits, w, h, tells) {
+  const t = traits || {}
+  return [
+    'port',
+    w,
+    h,
+    t.skin,
+    t.body,
+    t.hair,
+    t.hairColor,
+    t.hat,
+    t.hatColor,
+    t.glasses,
+    t.eyes,
+    t.mouth,
+    t.beard,
+    (tells || []).join('.'),
+  ].join('-')
+}
+
 export function makePortrait(scene, traits, w, h, tells = []) {
-  const rt = scene.make.renderTexture({ width: w, height: h, add: false })
-  const g = scene.make.graphics({ add: false })
-  g.fillStyle(0xd7eeff, 1)
-  g.fillRect(0, 0, w, h)
-  paintBust(g, { ...traits, tells }, w / 2, h * 0.4, h / 200, tells)
-  rt.draw(g)
-  g.destroy()
-  rt.setOrigin(0, 0)
-  return rt
+  const key = portraitKey(traits, w, h, tells)
+  if (!scene.textures.exists(key)) {
+    const g = scratch(scene)
+    g.fillStyle(0xd7eeff, 1)
+    g.fillRect(0, 0, w, h)
+    paintBust(g, { ...traits, tells }, w / 2, h * 0.4, h / 200, tells)
+    g.generateTexture(key, w, h)
+    g.clear()
+  }
+  return scene.add.image(0, 0, key).setOrigin(0, 0)
 }
 
 export function makeCharacter(scene, traits, name, x, y, scale) {

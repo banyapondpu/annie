@@ -1,10 +1,11 @@
 import Phaser from 'phaser'
-import { drawHeart, makePortrait, makeTraveler, paintBooth, paintCounter } from '../art.js'
+import { drawHeart, makePortrait, releaseTraveler, takeTraveler, paintBooth, paintCounter } from '../art.js'
 import { createAudio } from '../audio.js'
 import { createHaptics } from '../haptics.js'
 import {
   PROBLEM_COPY,
   TODAY_LABEL,
+  stampParts,
   buildTraveler,
   decisionCorrect,
   openDaily,
@@ -174,8 +175,10 @@ export class PlayScene extends Phaser.Scene {
     cal.fillRect(-48, -68, 96, 36)
     this.calendar.add(cal)
     this.calendar.add(text(this, 0, -50, 'TODAY', 16, COL.creamCss))
-    this.calendar.add(text(this, 0, -4, '02', 42, COL.inkCss))
-    this.calendar.add(text(this, 0, 36, 'DEC', 22, COL.navyCss))
+    const booth = this.daily ? stampParts(this.dailyStamp) : { d: 2, m: 12 }
+    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+    this.calendar.add(text(this, 0, -4, String(booth.d).padStart(2, '0'), 42, COL.inkCss))
+    this.calendar.add(text(this, 0, 36, months[booth.m - 1], 22, COL.navyCss))
 
     this.poster = null
   }
@@ -226,7 +229,7 @@ export class PlayScene extends Phaser.Scene {
 
     this.dayText = text(this, 186, 40, 'DAY 1', 24, COL.inkCss, { originX: 0 }).setDepth(10)
     this.heartG = this.add.graphics().setDepth(10)
-    this.todayText = text(this, 186, 78, `TODAY  ${TODAY_LABEL}`, 16, COL.navyCss, {
+    this.todayText = text(this, 186, 78, `TODAY  ${this.daily ? this.dailyLabel : TODAY_LABEL}`, 16, COL.navyCss, {
       originX: 0,
       weight: '500',
     }).setDepth(10)
@@ -414,13 +417,15 @@ export class PlayScene extends Phaser.Scene {
     const card = this.add.container(CARD_X, CARD_Y).setDepth(6)
     this.card = card
 
-    const actor = makeTraveler(this, person, ACTOR_X, ACTOR_Y + 230, 1.08)
+    const actor = takeTraveler(this, person, ACTOR_X, ACTOR_Y + 230, 1.08)
     actor.root.setDepth(3)
-    const windowMask = this.make.graphics({ add: false })
-    windowMask.fillStyle(0xffffff, 1)
-    windowMask.fillRect(48, 208, 624, 360)
-    actor.root.setMask(windowMask.createGeometryMask())
-    actor.maskGraphics = windowMask
+    if (!actor.maskGraphics) {
+      const windowMask = this.make.graphics({ add: false })
+      windowMask.fillStyle(0xffffff, 1)
+      windowMask.fillRect(48, 208, 624, 360)
+      actor.root.setMask(windowMask.createGeometryMask())
+      actor.maskGraphics = windowMask
+    }
     this.actor = actor
     this.tweens.add({
       targets: actor.root,
@@ -578,7 +583,7 @@ export class PlayScene extends Phaser.Scene {
     const actor = this.actor
     if (!actor) return
     this.actor = null
-    if (immediate) actor.destroy()
+    if (immediate) releaseTraveler(actor)
   }
 
   exitTraveler(approve, correct) {
@@ -606,7 +611,7 @@ export class PlayScene extends Phaser.Scene {
           delay: 220,
           duration: 480,
           ease: 'Cubic.easeIn',
-          onComplete: () => actor.destroy(),
+          onComplete: () => releaseTraveler(actor),
         })
       },
     })
@@ -1320,7 +1325,7 @@ export class PlayScene extends Phaser.Scene {
       layer.add(text(this, 360, 540, note, 28, this.rules.checkCountry ? COL.redCss : COL.navyCss, { wrap: 560 }))
     } else if (field === 'expiry') {
       layer.add(text(this, 360, 420, person.expiryLabel, 52, COL.inkCss))
-      layer.add(text(this, 360, 520, `Today is  ${TODAY_LABEL}`, 30, COL.navyCss))
+      layer.add(text(this, 360, 520, `Today is  ${this.daily ? this.dailyLabel : TODAY_LABEL}`, 30, COL.navyCss))
     } else if (field === 'purpose') {
       layer.add(text(this, 360, 400, person.purpose, 52, COL.inkCss))
       const note = this.rules.checkPurpose

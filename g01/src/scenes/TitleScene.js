@@ -1,7 +1,17 @@
 import Phaser from 'phaser'
 import { createAudio } from '../audio.js'
 import { makeTraveler, paintBackdrop } from '../art.js'
-import { commitStreak, dateStamp, formatScore, formatStamp, readBest, readStreak, visibleStreak } from '../logic.js'
+import { maybeMountInstallHint } from '../installHint.js'
+import {
+  commitStreak,
+  dateStamp,
+  formatScore,
+  formatStamp,
+  readBest,
+  readStreak,
+  recordDailyPlay,
+  visibleStreak,
+} from '../logic.js'
 import { COL, text } from '../ui.js'
 
 const CAST = [
@@ -134,6 +144,7 @@ export class TitleScene extends Phaser.Scene {
       if (this.dailyBtn.getBounds().contains(pointer.x, pointer.y)) {
         const stamp = dateStamp(new Date())
         const next = commitStreak(stamp)
+        recordDailyPlay(stamp)
         this.scene.start('play', {
           daily: true,
           stamp,
@@ -146,6 +157,7 @@ export class TitleScene extends Phaser.Scene {
     }
     this.input.on('pointerup', this.onPointer)
     this.events.once('shutdown', () => this.input.off('pointerup', this.onPointer))
+    maybeMountInstallHint()
   }
 
   makeButton(x, y, w, h, fill, label, sub, labelColor) {

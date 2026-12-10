@@ -261,6 +261,34 @@ function shift(g, ox, oy) {
   }
 }
 
+const travelerPool = []
+
+export function releaseTraveler(actor) {
+  if (!actor) return
+  actor.stopIdle()
+  actor.root.setVisible(false)
+  actor.root.setActive(false)
+  if (travelerPool.length < 2 && actor.personKey) travelerPool.push(actor)
+  else actor.destroy()
+}
+
+export function takeTraveler(scene, person, x, y, scale) {
+  const key = travelerKey(person, scale)
+  const index = travelerPool.findIndex((actor) => actor.scene === scene && actor.personKey === key)
+  if (index < 0) return makeTraveler(scene, person, x, y, scale)
+  const actor = travelerPool.splice(index, 1)[0]
+  actor.root.setPosition(x, y)
+  actor.root.setVisible(true)
+  actor.root.setActive(true)
+  actor.root.setScale(1)
+  return actor
+}
+
+function travelerKey(person, scale) {
+  const t = person.traits || person
+  return [scale, person.name, t.skin, t.hair, t.hat, t.glasses, (person.tells || []).join('.')].join('-')
+}
+
 export function makeTraveler(scene, person, x, y, scale) {
   const s = scale
   const traits = { ...(person.traits || person), tells: person.tells || [] }
@@ -326,6 +354,8 @@ export function makeTraveler(scene, person, x, y, scale) {
     head,
     alien,
     scene,
+    personKey: travelerKey(person, scale),
+    scale,
     blinkEvent: null,
     idleTweens: [],
     showMood(mood) {
