@@ -1,4 +1,5 @@
 import { paintBust, makeTraveler, releaseTraveler, takeTraveler } from './flat.js'
+import { text } from './ui.js'
 
 export { makeTraveler, releaseTraveler, takeTraveler }
 
@@ -446,5 +447,130 @@ function makeBadge(scene, name, scale) {
   bg.fillStyle(INK, 1)
   bg.fillCircle(0, -h / 2, 3 * scale)
   const root = scene.add.container(0, 0, [bg, label])
+  return root
+}
+
+function fillStar(g, r, color, points, inner) {
+  g.fillStyle(color, 1)
+  g.beginPath()
+  for (let i = 0; i < points * 2; i++) {
+    const rad = i % 2 === 0 ? r : r * inner
+    const a = -Math.PI / 2 + (i * Math.PI) / points
+    const x = Math.cos(a) * rad
+    const y = Math.sin(a) * rad
+    if (i === 0) g.moveTo(x, y)
+    else g.lineTo(x, y)
+  }
+  g.closePath()
+  g.fillPath()
+}
+
+function fillStampShape(g, shape, color, r) {
+  if (shape === 'star') fillStar(g, r, color, 5, 0.46)
+  else if (shape === 'burst') fillStar(g, r, color, 8, 0.5)
+  else if (shape === 'heart') drawHeart(g, 0, r * 0.06, r * 0.7, color)
+  else if (shape === 'paw') {
+    g.fillStyle(color, 1)
+    g.fillCircle(-r * 0.42, -r * 0.36, r * 0.24)
+    g.fillCircle(0, -r * 0.56, r * 0.24)
+    g.fillCircle(r * 0.42, -r * 0.36, r * 0.24)
+    g.fillCircle(0, r * 0.1, r * 0.42)
+  } else if (shape === 'diamond') {
+    g.fillStyle(color, 1)
+    g.fillTriangle(0, -r, r * 0.82, 0, 0, r)
+    g.fillTriangle(0, -r, -r * 0.82, 0, 0, r)
+  } else {
+    g.fillStyle(color, 1)
+    g.fillCircle(0, 0, r)
+  }
+}
+
+// Round keeps the booth's original double ring. Other shapes get a cream rim.
+// Deny stamps pass 'round' and red so the danger color never follows the ink.
+export function paintStampShape(g, shape, color, r) {
+  const kind = shape || 'round'
+  if (kind === 'round') {
+    g.fillStyle(color, 1)
+    g.fillCircle(0, 0, r)
+    g.lineStyle(Math.max(6, Math.round(r * 0.068)), 0xfff6e4, 0.95)
+    g.strokeCircle(0, 0, Math.round(r * 0.814))
+    g.lineStyle(Math.max(3, Math.round(r * 0.025)), 0xfff6e4, 0.7)
+    g.strokeCircle(0, 0, Math.round(r * 0.661))
+    return
+  }
+  fillStampShape(g, kind, 0xfff6e4, r)
+  fillStampShape(g, kind, color, r * 0.8)
+}
+
+const POSTER_FILL = {
+  'poster-bananaria': 0xbfe6ff,
+  'poster-sockland': 0xfff6e4,
+  'poster-pickleville': 0xfff6e4,
+  'poster-jelly': 0xfff6e4,
+  'poster-wobble': 0xd7ecff,
+}
+
+export function paintPoster(g, id) {
+  g.fillStyle(POSTER_FILL[id] || 0xfff6e4, 1)
+  g.fillRoundedRect(-74, -86, 148, 176, 16)
+  g.lineStyle(4, 0x243056, 1)
+  g.strokeRoundedRect(-74, -86, 148, 176, 16)
+  if (id === 'poster-bananaria') {
+    g.fillStyle(0xf2c14e, 1)
+    g.fillEllipse(-4, -18, 34, 86)
+    g.fillStyle(0xffe08a, 1)
+    g.fillEllipse(-10, -18, 12, 64)
+    g.fillStyle(0xc4843a, 1)
+    g.fillCircle(-4, -60, 7)
+  } else if (id === 'poster-sockland') {
+    g.fillStyle(0x3d7eff, 1)
+    g.fillRoundedRect(-18, -36, 36, 70, 16)
+    g.fillStyle(0xfff6e4, 1)
+    g.fillRoundedRect(-18, -48, 36, 22, 8)
+    g.lineStyle(4, 0x243056, 1)
+    g.strokeRoundedRect(-18, -48, 36, 22, 8)
+  } else if (id === 'poster-pickleville') {
+    g.fillStyle(0x69b974, 1)
+    g.fillEllipse(0, -8, 40, 88)
+    g.fillStyle(0x2e8b57, 1)
+    g.fillCircle(-8, -24, 4)
+    g.fillCircle(7, -2, 4)
+    g.fillCircle(-5, 18, 4)
+  } else if (id === 'poster-jelly') {
+    g.fillStyle(0xff8ec7, 1)
+    g.fillRoundedRect(-26, -48, 52, 34, 14)
+    g.fillEllipse(0, 0, 70, 46)
+    g.fillStyle(0xffffff, 0.55)
+    g.fillCircle(-12, -24, 6)
+  } else if (id === 'poster-wobble') {
+    g.fillStyle(0x8fd18d, 1)
+    g.fillEllipse(-10, -18, 78, 26)
+    g.fillEllipse(16, 8, 50, 20)
+    g.fillStyle(0x69b974, 1)
+    g.fillEllipse(0, 30, 84, 16)
+  }
+}
+
+export function posterLines(id) {
+  const titles = {
+    'poster-bananaria': 'BANANARIA',
+    'poster-sockland': 'SOCKLAND',
+    'poster-pickleville': 'PICKLES',
+    'poster-jelly': 'JELLY BAY',
+    'poster-wobble': 'WOBBLE',
+  }
+  if (titles[id]) return [{ text: titles[id], y: 56, size: 16, color: '#243056' }]
+  return [
+    { text: 'WELCOME', y: -36, size: 18, color: '#243056' },
+    { text: 'GOOFS', y: 16, size: 28, color: '#2A2340' },
+  ]
+}
+
+export function mountPoster(scene, id) {
+  const root = scene.add.container(0, 0)
+  const g = scene.add.graphics()
+  paintPoster(g, id)
+  root.add(g)
+  for (const line of posterLines(id)) root.add(text(scene, 0, line.y, line.text, line.size, line.color))
   return root
 }

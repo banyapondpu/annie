@@ -1,13 +1,15 @@
 import Phaser from 'phaser'
-import { drawHeart, makePortrait, releaseTraveler, takeTraveler, paintBooth, paintCounter } from '../art.js'
+import { drawHeart, makePortrait, mountPoster, paintBooth, paintCounter, paintStampShape, releaseTraveler, takeTraveler } from '../art.js'
 import { createAudio } from '../audio.js'
 import { createHaptics } from '../haptics.js'
 import {
   PROBLEM_COPY,
   TODAY_LABEL,
+  addCoins,
   stampParts,
   buildTraveler,
   decisionCorrect,
+  equippedLook,
   openDaily,
   readDailyBest,
   writeDailyBest,
@@ -17,6 +19,7 @@ import {
   rulePills,
   rulesForDay,
   serialOf,
+  shiftCoins,
   tutorialPerson,
   writeBest,
   formatScore,
@@ -99,6 +102,11 @@ export class PlayScene extends Phaser.Scene {
     this.hintsLeft = 1
     this.mistakesThisDay = 0
     this.dayEnding = false
+    this.look = equippedLook()
+    this.runCoins = 0
+    this.shiftAliens = 0
+    this.shiftStartScore = 0
+    this.shiftPaid = false
     this.toast = null
     this.skipHeart = null
     this.pausedFrom = null
@@ -181,28 +189,41 @@ export class PlayScene extends Phaser.Scene {
     this.calendar.add(text(this, 0, 36, months[booth.m - 1], 22, COL.navyCss))
 
     this.poster = null
+    this.cosmeticPoster = null
+    this.inkPad = this.add.graphics().setDepth(5)
+    this.paintInkPad()
+  }
+
+  paintInkPad() {
+    this.inkPad.clear()
+    this.inkPad.fillStyle(this.look.inkColor, 1)
+    this.inkPad.fillRoundedRect(34, 606, 42, 24, 6)
   }
 
   layoutPoster() {
     if (this.poster) this.poster.destroy(true)
-    const root = this.add.container(112, 310).setDepth(2)
-    const g = this.add.graphics()
+    if (this.cosmeticPoster) this.cosmeticPoster.destroy(true)
+    this.poster = null
+    this.cosmeticPoster = null
     if (this.rules.checkCountry) {
+      const root = this.add.container(112, 310).setDepth(2)
+      const g = this.add.graphics()
       g.fillStyle(COL.red, 1)
       g.fillRoundedRect(-74, -86, 148, 176, 16)
       root.add(g)
       root.add(text(this, 0, -48, 'BANNED', 22, COL.creamCss))
       root.add(text(this, 0, 18, this.rules.bannedCountry, 20, COL.creamCss, { wrap: 128 }))
-    } else {
-      g.fillStyle(COL.cream, 1)
-      g.fillRoundedRect(-74, -86, 148, 176, 16)
-      g.lineStyle(4, COL.navy, 1)
-      g.strokeRoundedRect(-74, -86, 148, 176, 16)
-      root.add(g)
-      root.add(text(this, 0, -36, 'WELCOME', 18, COL.navyCss))
-      root.add(text(this, 0, 16, 'GOOFS', 28, COL.inkCss))
+      this.poster = root
+      this.cosmeticPoster = this.wallPoster(258, 300, 0.72)
+      return
     }
-    this.poster = root
+    this.poster = this.wallPoster(112, 310, 1)
+  }
+
+  wallPoster(x, y, scale) {
+    const root = this.add.container(x, y).setDepth(2).setScale(scale)
+    root.add(mountPoster(this, this.look.poster))
+    return root
   }
 
   buildHud() {
@@ -301,6 +322,9 @@ export class PlayScene extends Phaser.Scene {
 
   beginDay() {
     this.dayEnding = false
+    this.shiftPaid = false
+    this.shiftAliens = 0
+    this.shiftStartScore = this.score
     this.rules = this.daily ? this.dailyRun.rules : rulesForDay(this.day, this.runSeed)
     this.timeLeft = this.rules.seconds
     this.mistakesThisDay = 0
@@ -446,8 +470,8 @@ export class PlayScene extends Phaser.Scene {
     this.markG = this.add.graphics()
     card.add(this.markG)
 
-    this.stampNo = this.makeStamp('DENIED', COL.red)
-    this.stampYes = this.makeStamp('APPROVED', COL.green)
+    this.stampNo = this.makeStamp('DENIED', COL.red, 'round')
+    this.stampYes = this.makeStamp('APPROVED', this.look.inkColor, this.look.shape)
     card.add([this.stampNo, this.stampYes])
   }
 
@@ -520,17 +544,22 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
-  makeStamp(label, fill) {
+  makeStamp(label, fill, shape) {
     const root = this.add.container(0, -20)
     const g = this.add.graphics()
-    g.fillStyle(fill, 1)
-    g.fillCircle(0, 0, 118)
-    g.lineStyle(8, COL.cream, 0.95)
-    g.strokeCircle(0, 0, 96)
-    g.lineStyle(3, COL.cream, 0.7)
-    g.strokeCircle(0, 0, 78)
-    const labelText = text(this, 0, 0, label, 34, COL.creamCss)
-    if (labelText.width > 168) labelText.setScale(168 / labelText.width)
+    paintStampShape(g, shape, fill, 118)
+    const fancy = shape && shape !== 'round'
+    const labelText = text(
+      this,
+      0,
+      fancy ? 16 : 0,
+      label,
+      fancy ? 26 : 34,
+      COL.creamCss,
+      fancy ? { stroke: COL.inkCss, strokeWidth: 7 } : {},
+    )
+    const limit = fancy ? 124 : 168
+    if (labelText.width > limit) labelText.setScale(limit / labelText.width)
     root.add([g, labelText])
     root.setAngle(-14)
     root.setAlpha(0)
@@ -539,14 +568,16 @@ export class PlayScene extends Phaser.Scene {
 
   slamStamp(approve) {
     if (this.bigStamp) this.bigStamp.destroy(true)
-    const stamp = this.makeStamp(approve ? 'APPROVED' : 'DENIED', approve ? COL.green : COL.red)
+    const fill = approve ? this.look.inkColor : COL.red
+    const shape = approve ? this.look.shape : 'round'
+    const stamp = this.makeStamp(approve ? 'APPROVED' : 'DENIED', fill, shape)
     stamp.setPosition(360, 960)
     stamp.setDepth(32)
     stamp.setAlpha(1)
     stamp.setScale(1.3)
     stamp.setAngle(-22)
     this.bigStamp = stamp
-    this.burstInk(stamp.x, stamp.y, approve ? COL.green : COL.red)
+    this.burstInk(stamp.x, stamp.y, fill)
     this.tweens.add({
       targets: stamp,
       scale: 1,
@@ -995,6 +1026,7 @@ export class PlayScene extends Phaser.Scene {
       const alienCaught = person.alien && !approve
       if (alienCaught) {
         this.aliensCaught += 1
+        this.shiftAliens += 1
         this.score += 300
         this.audio.squeak()
         this.spawnFloat('+300', '#1FA85A')
@@ -1401,6 +1433,7 @@ export class PlayScene extends Phaser.Scene {
       this.best = this.score
       if (!this.daily) writeBest(this.score)
     }
+    const earned = this.awardShift()
     this.refreshHud()
     this.haptics.day()
     this.audio.day()
@@ -1415,7 +1448,7 @@ export class PlayScene extends Phaser.Scene {
       {
         kicker: clean ? 'CLEAN SHIFT' : `DAY ${this.day} DONE`,
         title: clean ? 'No slips!' : 'Shift complete',
-        body: `Bonus +${bonus}\nSlips: ${slips}\nThe line gets faster.`,
+        body: `Bonus +${bonus}\n+${earned} coins\nSlips: ${slips}\nThe line gets faster.`,
         button: 'NEXT DAY',
       },
       () => {
@@ -1431,10 +1464,24 @@ export class PlayScene extends Phaser.Scene {
     this.endRun()
   }
 
+  awardShift() {
+    if (this.shiftPaid) return 0
+    this.shiftPaid = true
+    const earned = shiftCoins({
+      score: this.score - (this.shiftStartScore || 0),
+      clean: this.mistakesThisDay === 0,
+      aliens: this.shiftAliens || 0,
+    })
+    this.runCoins += earned
+    addCoins(earned)
+    return earned
+  }
+
   endRun() {
     if (this.runEnded) return
     this.runEnded = true
     this.mode = 'over'
+    this.awardShift()
     const payload = this.daily
       ? {
           score: this.score,
@@ -1442,6 +1489,7 @@ export class PlayScene extends Phaser.Scene {
           day: 1,
           bestCombo: this.bestCombo,
           aliens: this.aliensCaught,
+          coins: this.runCoins,
           daily: true,
           dailyLabel: this.dailyLabel,
           streak: this.streak,
@@ -1453,6 +1501,7 @@ export class PlayScene extends Phaser.Scene {
           day: this.day,
           bestCombo: this.bestCombo,
           aliens: this.aliensCaught,
+          coins: this.runCoins,
         }
     this.time.delayedCall(this.hearts <= 0 ? 650 : 280, () => {
       if (!this.sceneAlive()) return

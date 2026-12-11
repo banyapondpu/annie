@@ -4,6 +4,7 @@ import Phaser from 'phaser'
 import { TitleScene } from './scenes/TitleScene.js'
 import { PlayScene } from './scenes/PlayScene.js'
 import { OverScene } from './scenes/OverScene.js'
+import { CollectionScene } from './scenes/CollectionScene.js'
 
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault()
@@ -34,7 +35,7 @@ async function boot() {
       width: 720,
       height: 1280,
     },
-    scene: [TitleScene, PlayScene, OverScene],
+    scene: [TitleScene, PlayScene, OverScene, CollectionScene],
   })
 
   const canvas = game.canvas

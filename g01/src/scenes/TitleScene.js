@@ -135,12 +135,17 @@ export class TitleScene extends Phaser.Scene {
       ease: 'Sine.easeInOut',
     })
 
+    this.collectBtn = this.makeButton(360, 1194, 360, 64, COL.cream, 'COLLECTION', '', COL.navyCss)
     const streak = visibleStreak(today, readStreak())
-    if (streak > 0) text(this, 360, 1186, `🔥 streak ${streak}`, 26, '#E09A00')
-    text(this, 360, streak > 0 ? 1232 : 1196, `BEST  ${formatScore(readBest())}`, 26, COL.inkCss)
+    if (streak > 0) text(this, 200, 1258, `🔥 streak ${streak}`, 22, '#E09A00')
+    text(this, streak > 0 ? 520 : 360, 1258, `BEST  ${formatScore(readBest())}`, 22, COL.inkCss)
 
     this.onPointer = (pointer) => {
       audio.resume()
+      if (this.collectBtn.getBounds().contains(pointer.x, pointer.y)) {
+        this.scene.start('collection')
+        return
+      }
       if (this.dailyBtn.getBounds().contains(pointer.x, pointer.y)) {
         const stamp = dateStamp(new Date())
         const next = commitStreak(stamp)

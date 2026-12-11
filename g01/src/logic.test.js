@@ -3,7 +3,12 @@ import assert from 'node:assert/strict'
 import {
   TODAY,
   TODAY_LABEL,
+  BOOTH_ITEMS,
+  COINS_KEY,
+  COSMETICS_KEY,
+  addCoins,
   bumpDailyPlays,
+  buyItem,
   compareDates,
   buildTraveler,
   decisionCorrect,
@@ -23,10 +28,15 @@ import {
   nextStreak,
   openDaily,
   previousStamp,
+  readCoins,
+  readCosmetics,
   readDailyBest,
+  shiftCoins,
   shiftReport,
   tutorialPerson,
   visibleStreak,
+  writeCoins,
+  writeCosmetics,
   writeDailyBest,
 } from './logic.js'
 
@@ -220,6 +230,32 @@ test('daily best is stored under the date key', () => {
   assert.equal(writeDailyBest(20261209, 400), 1850)
   assert.equal(memory.get('g01-pretty-please-daily-20261209'), '1850')
   assert.equal(readDailyBest(20261210), 0)
+  const shelf = {
+    coins: 80,
+    owned: ['ink-green', 'shape-round', 'poster-welcome'],
+    equipped: { ink: 'ink-green', shape: 'shape-round', poster: 'poster-welcome' },
+  }
+  const poor = buyItem('shape-paw', shelf)
+  assert.equal(poor.ok, false)
+  assert.equal(poor.reason, 'coins')
+  assert.equal(poor.coins, 80)
+  assert.equal(shelf.coins, 80)
+  const bought = buyItem('poster-sockland', shelf)
+  assert.equal(bought.ok, true)
+  assert.equal(bought.coins, 40)
+  writeCoins(bought.coins)
+  writeCosmetics(bought)
+  assert.equal(readCoins(), 40)
+  assert.equal(memory.get(COINS_KEY), '40')
+  assert.equal(readCosmetics().equipped.poster, 'poster-sockland')
+  assert.equal(JSON.parse(memory.get(COSMETICS_KEY)).equipped.poster, 'poster-sockland')
+  assert.ok(readCosmetics().owned.includes('poster-sockland'))
+  const again = buyItem('poster-sockland', { coins: readCoins(), ...readCosmetics() })
+  assert.equal(again.ok, false)
+  assert.equal(again.reason, 'owned')
+  assert.equal(again.coins, 40)
+  assert.equal(addCoins(shiftCoins({ score: 250, clean: true, aliens: 1 })), 50)
+  assert.equal(readCoins(), 50)
   assert.deepEqual(commitStreak(20261208), { last: 20261208, count: 1 })
   assert.deepEqual(commitStreak(20261210), { last: 20261210, count: 1 })
   assert.equal(dateStamp(new Date(2026, 11, 9)), 20261209)
@@ -252,6 +288,53 @@ test('daily passports use that calendar day and campaign stays 02 DEC 2026', () 
   }
   assert.ok(expired > 0)
   assert.ok(clean > 0)
+})
+
+test('shift coins and booth purchases stay cosmetic', () => {
+  assert.equal(shiftCoins({ score: 0, clean: false, aliens: 0 }), 0)
+  assert.equal(shiftCoins({ score: 99 }), 0)
+  assert.equal(shiftCoins({ score: 100 }), 1)
+  assert.equal(shiftCoins({ score: 250, clean: true }), 7)
+  assert.equal(shiftCoins({ score: 250, clean: true, aliens: 2 }), 13)
+  assert.equal(shiftCoins({ score: 349, aliens: 1 }), 6)
+  assert.equal(shiftCoins({ score: -40, aliens: -3 }), 0)
+  assert.equal(shiftCoins({ score: 1850, clean: false, aliens: 4 }), 18 + 12)
+
+  const paid = BOOTH_ITEMS.filter((item) => item.price > 0)
+  assert.ok(BOOTH_ITEMS.length >= 15)
+  assert.equal(new Set(BOOTH_ITEMS.map((item) => item.id)).size, BOOTH_ITEMS.length)
+  for (const slot of ['ink', 'shape', 'poster']) {
+    const items = BOOTH_ITEMS.filter((item) => item.slot === slot)
+    assert.ok(items.length >= 4 && items.length <= 6)
+    assert.equal(items.filter((item) => item.price === 0).length, 1)
+  }
+  for (const item of paid) assert.ok(item.price >= 20 && item.price <= 150)
+  assert.equal(BOOTH_ITEMS.some((item) => item.color === 0xff2e2e), false)
+  assert.deepEqual(
+    BOOTH_ITEMS.filter((item) => item.slot === 'shape').map((item) => item.shape),
+    ['round', 'star', 'heart', 'paw', 'diamond', 'burst'],
+  )
+
+  const state = {
+    coins: 30,
+    owned: ['ink-green', 'shape-round', 'poster-welcome'],
+    equipped: { ink: 'ink-green', shape: 'shape-round', poster: 'poster-welcome' },
+  }
+  const poor = buyItem('shape-heart', state)
+  assert.equal(poor.ok, false)
+  assert.equal(poor.reason, 'coins')
+  assert.equal(poor.coins, 30)
+  assert.deepEqual(poor.owned, state.owned)
+  const gold = buyItem('ink-gold', { ...state, coins: 100 })
+  assert.equal(gold.ok, true)
+  assert.equal(gold.coins, 75)
+  assert.equal(gold.equipped.ink, 'ink-gold')
+  assert.ok(gold.owned.includes('ink-gold'))
+  const again = buyItem('ink-gold', gold)
+  assert.equal(again.ok, false)
+  assert.equal(again.reason, 'owned')
+  assert.equal(again.coins, 75)
+  assert.equal(state.coins, 30)
 })
 
 test('install hint waits for a second daily play and remembers dismissal', () => {

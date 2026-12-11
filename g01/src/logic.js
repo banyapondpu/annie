@@ -684,6 +684,145 @@ export function writeBest(score) {
   return best
 }
 
+export const COINS_KEY = 'g01-pretty-please-coins'
+export const COSMETICS_KEY = 'g01-pretty-please-cosmetics'
+
+// Cosmetics never touch rules, timers, or hearts. Deny ink is not in this list:
+// the deny stamp stays red. Other inks color the approve stamp only.
+export const BOOTH_ITEMS = [
+  { id: 'ink-green', slot: 'ink', name: 'Goof Green', price: 0, color: 0x22c55e },
+  { id: 'ink-gold', slot: 'ink', name: 'Sunny Gold', price: 25, color: 0xffb703 },
+  { id: 'ink-blue', slot: 'ink', name: 'Booth Blue', price: 45, color: 0x3d7eff },
+  { id: 'ink-purple', slot: 'ink', name: 'Grape', price: 75, color: 0x7b61ff },
+  { id: 'ink-teal', slot: 'ink', name: 'Lagoon', price: 100, color: 0x14c8b8 },
+  { id: 'ink-pink', slot: 'ink', name: 'Bubblegum', price: 140, color: 0xff8ec7 },
+  { id: 'shape-round', slot: 'shape', name: 'Round', price: 0, shape: 'round' },
+  { id: 'shape-star', slot: 'shape', name: 'Star', price: 30, shape: 'star' },
+  { id: 'shape-heart', slot: 'shape', name: 'Heart', price: 60, shape: 'heart' },
+  { id: 'shape-paw', slot: 'shape', name: 'Cat Paw', price: 90, shape: 'paw' },
+  { id: 'shape-diamond', slot: 'shape', name: 'Diamond', price: 120, shape: 'diamond' },
+  { id: 'shape-burst', slot: 'shape', name: 'Burst', price: 150, shape: 'burst' },
+  { id: 'poster-welcome', slot: 'poster', name: 'Welcome', price: 0 },
+  { id: 'poster-bananaria', slot: 'poster', name: 'Bananaria', price: 20 },
+  { id: 'poster-sockland', slot: 'poster', name: 'Sockland', price: 40 },
+  { id: 'poster-pickleville', slot: 'poster', name: 'Pickleville', price: 65 },
+  { id: 'poster-jelly', slot: 'poster', name: 'Jelly Bay', price: 95 },
+  { id: 'poster-wobble', slot: 'poster', name: 'Wobble Isles', price: 130 },
+]
+
+const STARTER_LOOK = {
+  owned: ['ink-green', 'shape-round', 'poster-welcome'],
+  equipped: { ink: 'ink-green', shape: 'shape-round', poster: 'poster-welcome' },
+}
+
+export function shiftCoins(stats = {}) {
+  const score = Number(stats.score)
+  const safeScore = Number.isFinite(score) ? Math.max(0, score) : 0
+  const aliens = Number(stats.aliens)
+  const caught = Number.isFinite(aliens) ? Math.max(0, Math.floor(aliens)) : 0
+  return Math.floor(safeScore / 100) + (stats.clean ? 5 : 0) + caught * 3
+}
+
+function boothState(state = {}) {
+  return {
+    coins: Math.max(0, Math.floor(Number(state.coins) || 0)),
+    owned: Array.isArray(state.owned) ? state.owned.slice() : [],
+    equipped: {
+      ink: STARTER_LOOK.equipped.ink,
+      shape: STARTER_LOOK.equipped.shape,
+      poster: STARTER_LOOK.equipped.poster,
+      ...(state.equipped || {}),
+    },
+  }
+}
+
+export function buyItem(id, state = {}) {
+  const item = BOOTH_ITEMS.find((entry) => entry.id === id)
+  const next = boothState(state)
+  if (!item) return { ok: false, reason: 'missing', ...next }
+  if (next.owned.includes(item.id)) return { ok: false, reason: 'owned', ...next }
+  if (next.coins < item.price) return { ok: false, reason: 'coins', ...next }
+  next.owned.push(item.id)
+  next.equipped[item.slot] = item.id
+  next.coins -= item.price
+  return { ok: true, ...next }
+}
+
+export function equipItem(id, state = {}) {
+  const item = BOOTH_ITEMS.find((entry) => entry.id === id)
+  const next = boothState(state)
+  if (!item || !next.owned.includes(item.id)) return { ok: false, reason: 'locked', ...next }
+  next.equipped[item.slot] = item.id
+  return { ok: true, ...next }
+}
+
+export function readCoins() {
+  try {
+    const n = Math.floor(Number(localStorage.getItem(COINS_KEY) || 0))
+    return Number.isFinite(n) ? Math.max(0, n) : 0
+  } catch {
+    return 0
+  }
+}
+
+export function writeCoins(n) {
+  const coins = Math.max(0, Math.floor(Number(n) || 0))
+  try {
+    localStorage.setItem(COINS_KEY, String(coins))
+  } catch {
+    /* private mode */
+  }
+  return coins
+}
+
+export function addCoins(n) {
+  return writeCoins(readCoins() + Math.max(0, Math.floor(Number(n) || 0)))
+}
+
+export function normalizeCosmetics(raw) {
+  const known = new Map(BOOTH_ITEMS.map((item) => [item.id, item]))
+  const owned = new Set(STARTER_LOOK.owned)
+  if (Array.isArray(raw?.owned)) {
+    for (const id of raw.owned) if (known.has(id)) owned.add(id)
+  }
+  const equipped = { ...STARTER_LOOK.equipped }
+  for (const slot of ['ink', 'shape', 'poster']) {
+    const id = raw?.equipped?.[slot]
+    const item = known.get(id)
+    if (item && item.slot === slot && owned.has(id)) equipped[slot] = id
+  }
+  return { owned: [...owned], equipped }
+}
+
+export function readCosmetics() {
+  try {
+    return normalizeCosmetics(JSON.parse(localStorage.getItem(COSMETICS_KEY) || 'null'))
+  } catch {
+    return normalizeCosmetics(null)
+  }
+}
+
+export function writeCosmetics(state) {
+  const next = normalizeCosmetics(state)
+  try {
+    localStorage.setItem(COSMETICS_KEY, JSON.stringify(next))
+  } catch {
+    /* private mode */
+  }
+  return next
+}
+
+export function equippedLook(cosmetics = readCosmetics()) {
+  const ink = BOOTH_ITEMS.find((item) => item.id === cosmetics?.equipped?.ink)
+  const shape = BOOTH_ITEMS.find((item) => item.id === cosmetics?.equipped?.shape)
+  return {
+    ink: ink?.id || STARTER_LOOK.equipped.ink,
+    inkColor: ink?.color ?? 0x22c55e,
+    shape: shape?.shape || 'round',
+    poster: cosmetics?.equipped?.poster || STARTER_LOOK.equipped.poster,
+  }
+}
+
 export function serialOf(name) {
   let h = 17
   for (const c of name) h = (h * 33 + c.charCodeAt(0)) % 9000

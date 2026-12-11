@@ -64,6 +64,22 @@ A short bust (day 1, combo under 5, no aliens, under 400 points) is stamped **DE
 
 **SHARE** bounces at the bottom. It vibrates when vibration is on, then opens the device share sheet with a PNG of the card. If the browser cannot share a file, the game downloads the PNG and copies a note that includes https://annie-g01.vercel.app. Closing the share sheet does nothing else.
 
+## Collection
+
+Coins are saved in this browser as `g01-pretty-please-coins`. At the end of each shift the booth pays `floor(that shift's score / 100)`, plus 5 when the shift was clean, plus 3 for every alien caught. The shift report counts the coins from the run up as `+N coins`. A clean day between shifts shows the same payout before the next morning.
+
+**COLLECTION** on the title opens the booth shelf. Nothing on it changes the rules, the timer, or the hearts. There are three tabs:
+
+| Tab | What it changes | Pieces |
+| --- | --- | --- |
+| Ink | The approve stamp only. Deny stays red. | Goof Green (free), Sunny Gold 25, Booth Blue 45, Grape 75, Lagoon 100, Bubblegum 140 |
+| Shape | The approve stamp's outline. Deny stays a red circle. | Round (free), Star 30, Heart 60, Cat Paw 90, Diamond 120, Burst 150 |
+| Poster | The picture on the wall. | Welcome (free), Bananaria 20, Sockland 40, Pickleville 65, Jelly Bay 95, Wobble Isles 130 |
+
+A lock and a price mark anything you have not bought. Tap it to buy. The card pops, the booth vibrates, and it chirps. Tap something you own to equip it. Owned pieces and the ones you have equipped are saved as `g01-pretty-please-cosmetics`.
+
+When a country is banned, that red banned poster stays on the wall and stays readable. The poster you equipped sits beside it. On days without a country ban, the equipped poster is the one on the wall.
+
 ## Phone and install
 
 The page is a portrait PWA. Add it to the home screen and the daily streak stays one tap away. After the second daily you play, the title and the daily shift report offer that hint. Dismissing it is saved as `g01-pretty-please-install-dismissed`. How many daily days you have started is saved as `g01-pretty-please-daily-plays`.

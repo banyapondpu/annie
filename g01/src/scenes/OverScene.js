@@ -1,8 +1,8 @@
 import Phaser from 'phaser'
-import { paintBackdrop } from '../art.js'
+import { paintBackdrop, paintStampShape } from '../art.js'
 import { createHaptics } from '../haptics.js'
 import { maybeMountInstallHint } from '../installHint.js'
-import { formatScore, overQuip, shiftReport } from '../logic.js'
+import { equippedLook, formatScore, overQuip, readCosmetics, shiftReport } from '../logic.js'
 import { COL, text } from '../ui.js'
 
 const CARD_X = 72
@@ -75,6 +75,7 @@ export class OverScene extends Phaser.Scene {
   create(data) {
     this.report = shiftReport(data)
     this.best = Math.max(0, Math.floor(Number(data?.best)) || 0)
+    this.coinsEarned = Math.max(0, Math.floor(Number(data?.coins) || 0))
     this.sharing = false
     this.haptics = this.registry.get('haptics') || createHaptics()
     this.registry.set('haptics', this.haptics)
@@ -123,7 +124,23 @@ export class OverScene extends Phaser.Scene {
     card.add(this.statPill(0, 30, 'COMBO', `x${report.bestCombo}`))
     card.add(this.statPill(176, 30, 'ALIENS', String(report.aliens), true))
     card.add(this.makeStamp(report.approved))
+    this.coinLabel = text(this, 0, 452, '+0 coins', 30, '#E09A00')
+    card.add(this.coinLabel)
     this.cardRoot = card
+    this.countCoins()
+  }
+
+  countCoins() {
+    const counter = { v: 0 }
+    this.tweens.add({
+      targets: counter,
+      v: this.coinsEarned,
+      duration: 800,
+      ease: 'Cubic.easeOut',
+      onUpdate: () => {
+        if (this.coinLabel?.active) this.coinLabel.setText(`+${Math.floor(counter.v)} coins`)
+      },
+    })
   }
 
   statPill(x, y, label, value, alien = false) {
@@ -140,16 +157,23 @@ export class OverScene extends Phaser.Scene {
   }
 
   makeStamp(approved) {
+    const look = equippedLook(readCosmetics())
     const root = this.add.container(0, 300)
     const g = this.add.graphics()
-    g.fillStyle(approved ? COL.green : COL.red, 1)
-    g.fillCircle(0, 0, 108)
-    g.lineStyle(8, COL.cream, 0.95)
-    g.strokeCircle(0, 0, 86)
-    g.lineStyle(3, COL.cream, 0.7)
-    g.strokeCircle(0, 0, 70)
-    const word = text(this, 0, 0, approved ? 'APPROVED' : 'DENIED', 32, COL.creamCss)
-    if (word.width > 150) word.setScale(150 / word.width)
+    const shape = approved ? look.shape : 'round'
+    paintStampShape(g, shape, approved ? look.inkColor : COL.red, 108)
+    const fancy = shape !== 'round'
+    const word = text(
+      this,
+      0,
+      fancy ? 14 : 0,
+      approved ? 'APPROVED' : 'DENIED',
+      fancy ? 24 : 32,
+      COL.creamCss,
+      fancy ? { stroke: COL.inkCss, strokeWidth: 6 } : {},
+    )
+    const limit = fancy ? 112 : 150
+    if (word.width > limit) word.setScale(limit / word.width)
     root.add([g, word])
     root.setAngle(-14)
     root.setScale(1.35)
