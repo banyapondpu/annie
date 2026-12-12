@@ -1,0 +1,47 @@
+import '@fontsource/sarabun/latin-400.css'
+import '@fontsource/sarabun/latin-700.css'
+import '@fontsource/sarabun/thai-400.css'
+import '@fontsource/sarabun/thai-700.css'
+import Phaser from 'phaser'
+import { EndScene } from './scenes/EndScene.js'
+import { PanelScene } from './scenes/PanelScene.js'
+import { PlayScene } from './scenes/PlayScene.js'
+import { TitleScene } from './scenes/TitleScene.js'
+import { DRAW } from './art.js'
+
+async function boot() {
+  if (document.fonts?.load) {
+    await Promise.race([
+      Promise.all([
+        document.fonts.load('400 32px Sarabun'),
+        document.fonts.load('700 48px Sarabun'),
+        document.fonts.ready,
+      ]),
+      new Promise((resolve) => setTimeout(resolve, 4000)),
+    ])
+  }
+
+  const params = new URLSearchParams(location.search)
+  const panel = params.get('panel')
+  const preview = params.get('playtest') === '1' && panel && DRAW[panel]
+  const game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: 'game',
+    width: 720,
+    height: 1280,
+    backgroundColor: '#1a120e',
+    banner: false,
+    disableContextMenu: true,
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+      width: 720,
+      height: 1280,
+    },
+    scene: preview ? [PanelScene] : [TitleScene, PlayScene, EndScene],
+  })
+
+  if (params.has('shot') || params.has('playtest')) window.__GAME = game
+}
+
+boot()

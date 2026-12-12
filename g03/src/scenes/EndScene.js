@@ -1,0 +1,94 @@
+import Phaser from 'phaser'
+import { DRAW } from '../art.js'
+import { createAudio } from '../audio.js'
+import { BEATS, SOURCE_CREDIT, UI, freshState, saveGame, t } from '../logic.js'
+import { H, W, addLangSound, inkText, paperButton } from '../ui.js'
+
+export class EndScene extends Phaser.Scene {
+  constructor() {
+    super('end')
+  }
+
+  create() {
+    this.audio = this.registry.get('audio') || createAudio()
+    this.registry.set('audio', this.audio)
+    this.state = this.registry.get('state')
+    this.add.rectangle(W / 2, H / 2, W, H, 0xe6d3b0)
+    const canvas = document.createElement('canvas')
+    canvas.width = 640
+    canvas.height = 420
+    DRAW.merit(canvas.getContext('2d'), 640, 420)
+    if (this.textures.exists('end-art')) this.textures.remove('end-art')
+    this.textures.addCanvas('end-art', canvas)
+    this.add.image(W / 2, 390, 'end-art').setDisplaySize(640, 420)
+
+    this.heading = inkText(this, W / 2, 130, '', 40, { originX: 0.5, bold: true, depth: 4, align: 'center' })
+    const moral = BEATS[BEATS.length - 1].pages[0].text
+    this.moral = inkText(this, 48, 640, '', 28, { depth: 4, wrap: 624, leading: 8 })
+    this.creditTh = inkText(this, W / 2, 900, SOURCE_CREDIT.th, 22, { originX: 0.5, depth: 4, align: 'center', wrap: 640 })
+    this.creditEn = inkText(this, W / 2, 948, SOURCE_CREDIT.en, 20, { originX: 0.5, depth: 4, align: 'center', wrap: 640, color: '#3a2a22' })
+    this.again = paperButton(this, W / 2, 1060, 460, 80, '', () => this.replay(), 6)
+    this.home = paperButton(this, W / 2, 1160, 460, 72, '', () => this.scene.start('title'), 6)
+    this.moralPair = moral
+    this.chrome = addLangSound(this, {
+      depth: 8,
+      onLang: (lang) => this.setLang(lang),
+      onSound: () => this.toggleSound(),
+    })
+    this.refresh()
+    this.audio.setMood('end')
+    this.audio.setMuted(this.state.mute)
+    this.publish()
+    this.input.on('pointerdown', () => this.audio.unlock())
+  }
+
+  refresh() {
+    const lang = this.state.lang
+    this.heading.setText(UI.theEnd[lang])
+    this.moral.setText(t(this.moralPair, lang))
+    this.again.setLabel(UI.again[lang])
+    this.home.setLabel(UI.toTitle[lang])
+    this.chrome.paint()
+  }
+
+  setLang(lang) {
+    this.audio.unlock()
+    this.state = { ...this.state, lang }
+    this.registry.set('state', this.state)
+    saveGame(localStorage, this.state)
+    this.refresh()
+  }
+
+  toggleSound() {
+    this.audio.unlock()
+    this.state = { ...this.state, mute: !this.state.mute }
+    this.audio.setMuted(this.state.mute)
+    this.registry.set('state', this.state)
+    saveGame(localStorage, this.state)
+    this.chrome.paint()
+  }
+
+  replay() {
+    const next = freshState({ lang: this.state.lang, mute: this.state.mute })
+    this.registry.set('state', next)
+    saveGame(localStorage, next)
+    this.scene.start('play')
+  }
+
+  objectivePoint() {
+    return { x: W / 2, y: this.home.rect.y, kind: 'title' }
+  }
+
+  publish() {
+    const params = new URLSearchParams(location.search)
+    if (!params.has('playtest') && !params.has('shot')) return
+    const scene = this
+    window.__G03 = {
+      scene: 'end',
+      get state() { return scene.registry.get('state') },
+      objectivePoint: () => scene.objectivePoint(),
+      busy: () => false,
+      beatId: () => 'done',
+    }
+  }
+}

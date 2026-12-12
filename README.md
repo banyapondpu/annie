@@ -5,6 +5,7 @@ Tiny hyper-casual mobile web games. Each game lives in its own folder (`g01`, `g
 | Game | Folder | What it is |
 | --- | --- | --- |
 | Pretty, Please! | `g01/` | A cheerful border checkpoint. Check goofy travelers' papers, swipe right to approve, swipe left to deny. |
+| ศพล่อเสือ | `g03/` | A Thai and English interactive horror comic. Read the tale, look at the panels, and walk Khun Niwat between village places to talk. |
 
 ## Play g01
 
@@ -24,6 +25,20 @@ Production build: `npm run build` writes `g01/dist`.
 - Output Directory: `dist`
 
 `g01/vercel.json` sets the same build command and output directory.
+
+## Play g03
+
+```bash
+cd g03
+npm install
+npm run dev
+```
+
+Portrait phone layout. Thai and English, with a TH/EN toggle. Progress is kept in the browser.
+
+The tale is an original retelling of อาจารย์ยอด's "ศพล่อเสือ" (the part of the telling that ends before the forest-monk story). On Vercel, set Root Directory to `g03`.
+
+Production build: `npm run build` writes `g03/dist`.
 
 ## Add a game
 
