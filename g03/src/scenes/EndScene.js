@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { DRAW } from '../art.js'
+import { panelUrl } from '../art.js'
 import { createAudio } from '../audio.js'
 import { BEATS, SOURCE_CREDIT, UI, freshState, saveGame, t } from '../logic.js'
 import { H, W, addLangSound, inkText, paperButton } from '../ui.js'
@@ -9,18 +9,17 @@ export class EndScene extends Phaser.Scene {
     super('end')
   }
 
+  preload() {
+    this.load.image('end-art', panelUrl('merit'))
+  }
+
   create() {
     this.audio = this.registry.get('audio') || createAudio()
     this.registry.set('audio', this.audio)
     this.state = this.registry.get('state')
     this.add.rectangle(W / 2, H / 2, W, H, 0xe6d3b0)
-    const canvas = document.createElement('canvas')
-    canvas.width = 640
-    canvas.height = 420
-    DRAW.merit(canvas.getContext('2d'), 640, 420)
-    if (this.textures.exists('end-art')) this.textures.remove('end-art')
-    this.textures.addCanvas('end-art', canvas)
-    this.add.image(W / 2, 390, 'end-art').setDisplaySize(640, 420)
+    const art = this.add.image(W / 2, 400, 'end-art')
+    art.setScale(Math.min(640 / art.width, 420 / art.height))
 
     this.heading = inkText(this, W / 2, 130, '', 40, { originX: 0.5, bold: true, depth: 4, align: 'center' })
     const moral = BEATS[BEATS.length - 1].pages[0].text

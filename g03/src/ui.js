@@ -2,7 +2,7 @@ import { ACTORS, UI, t } from './logic.js'
 
 export const W = 720
 export const H = 1280
-export const GROUND = 1000
+export const GROUND = 1160
 export const INK = '#140e0a'
 export const PAPER = 0xe6d3b0
 export const INK_N = 0x140e0a

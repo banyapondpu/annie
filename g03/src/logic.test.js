@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DRAW } from './art.js'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { DRAW, panelFile } from './art.js'
 import {
   ACTORS,
   BEATS,
@@ -38,8 +40,11 @@ test('the story graph can be played without getting stuck', () => {
   assert.deepEqual(validateStory(), [])
 })
 
-test('every panel the story names can be drawn', () => {
+test('every panel the story names is a committed plate', () => {
   assert.deepEqual(Object.keys(DRAW).sort(), [...PANEL_IDS].sort())
+  for (const id of PANEL_IDS) {
+    assert.equal(existsSync(fileURLToPath(panelFile(id))), true, id)
+  }
 })
 
 test('playthrough follows the tale and ends on the porch', () => {

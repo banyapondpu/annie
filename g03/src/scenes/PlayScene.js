@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { DRAW, drawLocation, paintSprite, spriteSize } from '../art.js'
+import { BACKGROUND_URLS, DRAW, SPRITE_URLS, backgroundKey, panelUrl } from '../art.js'
 import { createAudio } from '../audio.js'
 import {
   ACTORS,
@@ -30,28 +30,28 @@ import {
 } from '../logic.js'
 import { GROUND, H, INK_N, PAPER, W, addLangSound, inkText, line, paperButton, speakerName } from '../ui.js'
 
-const SPRITES = [
-  'niwat', 'niwatRifle', 'boss', 'headman', 'hunter', 'doctor', 'villager', 'assistant',
-  'corpseBound', 'corpseClap', 'corpsePoint', 'tigerCrouch', 'tigerDead',
-  'bush', 'stretcher', 'table', 'gate', 'post',
-]
+function figureHeight(id) {
+  if (id === 'tigerDead') return 250
+  if (id === 'tigerCrouch') return 440
+  if (id.startsWith('corpse')) return 600
+  return 560
+}
 
-function ensureSprite(scene, id) {
-  const key = `sp-${id}`
-  if (!scene.textures.exists(key)) {
-    const size = spriteSize(id)
-    const canvas = document.createElement('canvas')
-    canvas.width = size.w
-    canvas.height = size.h
-    paintSprite(id, canvas.getContext('2d'), size.w, size.h)
-    scene.textures.addCanvas(key, canvas)
-  }
-  return key
+function fitFigure(image, id, mul = 1) {
+  const height = figureHeight(id) * mul
+  const scale = height / image.height
+  image.setDisplaySize(Math.round(image.width * scale), Math.round(height))
 }
 
 export class PlayScene extends Phaser.Scene {
   constructor() {
     super('play')
+  }
+
+  preload() {
+    for (const [id, src] of Object.entries(SPRITE_URLS)) this.load.image(`sp-${id}`, src)
+    for (const [id, src] of Object.entries(BACKGROUND_URLS)) this.load.image(`bg-${id}`, src)
+    for (const id of Object.keys(DRAW)) this.load.image(`comic-${id}`, panelUrl(id))
   }
 
   create() {
@@ -72,7 +72,6 @@ export class PlayScene extends Phaser.Scene {
     this.actors = []
     this.spots = []
 
-    for (const id of SPRITES) ensureSprite(this, id)
     this.drawBackground()
     this.spawnPlayer()
     this.placeSpots()
@@ -100,17 +99,8 @@ export class PlayScene extends Phaser.Scene {
 
   drawBackground() {
     const worldW = worldWidth(this.locationId)
-    const key = `bg-${this.layout}`
-    if (!this.textures.exists(key)) {
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.ceil(worldW / 2)
-      canvas.height = 640
-      const ctx = canvas.getContext('2d')
-      ctx.scale(0.5, 0.5)
-      drawLocation(ctx, this.locationId, baitHigh(this.state) ? 'high' : 'low')
-      this.textures.addCanvas(key, canvas)
-    }
-    this.add.image(0, 0, key).setOrigin(0, 0).setScale(2).setDepth(0)
+    const key = `bg-${backgroundKey(this.locationId, baitHigh(this.state))}`
+    this.add.image(0, 0, key).setOrigin(0, 0).setDisplaySize(worldW, H).setDepth(0)
     const max = Math.max(0, worldW - W)
     const start = this.playerStart()
     this.cameras.main.setBounds(0, 0, worldW, H)
@@ -126,9 +116,9 @@ export class PlayScene extends Phaser.Scene {
 
   spawnPlayer() {
     const rifle = this.locationId === 'path' || this.locationId === 'bait'
-    const key = ensureSprite(this, rifle ? 'niwatRifle' : 'niwat')
-    this.pScale = 1.02
-    this.player = this.add.image(this.playerStart(), GROUND, key).setOrigin(0.5, 1).setScale(this.pScale).setDepth(GROUND)
+    const figure = rifle ? 'niwatRifle' : 'niwat'
+    this.player = this.add.image(this.playerStart(), GROUND, `sp-${figure}`).setOrigin(0.5, 1).setDepth(GROUND)
+    fitFigure(this.player, figure)
     this.playerBack = this.add.rectangle(this.player.x, GROUND - 300, 150, 36, PAPER).setStrokeStyle(2, INK_N).setDepth(GROUND + 2)
     this.playerLabel = inkText(this, this.player.x, GROUND - 300, '', 22, {
       originX: 0.5, originY: 0.5, scroll: 1, depth: GROUND + 3, bold: true, align: 'center',
@@ -142,7 +132,7 @@ export class PlayScene extends Phaser.Scene {
       if (spot.to) this.addExit(spot)
       else this.addActor(spot)
     }
-    const bush = this.actors.find((actor) => actor.spot.id === 'bush')
+    const bush = this.actors.find((actor) => actor.spot.id === 'bush' && actor.image)
     if (bush && this.state.beat >= beatIndex('rustle') && this.state.beat < beatIndex('no-shot')) {
       this.tweens.add({
         targets: bush.image,
@@ -155,11 +145,11 @@ export class PlayScene extends Phaser.Scene {
   }
 
   addExit(spot) {
-    const image = this.add.image(spot.x, spot.y, ensureSprite(this, 'post')).setOrigin(0.5, 1).setScale(1.15).setDepth(spot.y)
-    const label = inkText(this, spot.x, spot.y - 150, '', 22, {
-      originX: 0.5, originY: 1, scroll: 1, depth: spot.y + 2, bold: true, align: 'center',
+    const image = this.add.rectangle(spot.x, spot.y - 86, 168, 46, PAPER).setStrokeStyle(4, INK_N).setDepth(spot.y)
+    const label = inkText(this, spot.x, spot.y - 86, '', 22, {
+      originX: 0.5, originY: 0.5, scroll: 1, depth: spot.y + 2, bold: true, align: 'center',
     })
-    const back = this.add.rectangle(spot.x, spot.y - 168, 180, 36, PAPER).setStrokeStyle(2, INK_N).setDepth(spot.y + 1)
+    const back = image
     this.labels.push({
       label,
       back,
@@ -170,13 +160,17 @@ export class PlayScene extends Phaser.Scene {
 
   addActor(spot) {
     const key = this.spriteFor(spot)
-    const scale = 0.96 * (spot.scale || 1)
-    const image = this.add.image(spot.x, spot.y, ensureSprite(this, key)).setOrigin(0.5, 1).setScale(scale).setDepth(spot.y)
+    if (!key || !this.textures.exists(`sp-${key}`)) {
+      this.actors.push({ spot })
+      return
+    }
+    const image = this.add.image(spot.x, spot.y, `sp-${key}`).setOrigin(0.5, 1).setDepth(spot.y)
+    fitFigure(image, key, spot.scale || 1)
     const namePair = spot.actor ? ACTORS[spot.actor] : null
     let label = null
     let back = null
     if (namePair) {
-      const top = spot.y - image.displayHeight - 8
+      const top = spot.y - image.displayHeight - 36
       back = this.add.rectangle(spot.x, top, 160, 34, PAPER).setStrokeStyle(2, INK_N).setDepth(spot.y + 1)
       label = inkText(this, spot.x, top, '', 22, {
         originX: 0.5, originY: 0.5, scroll: 1, depth: spot.y + 2, bold: true, align: 'center',
@@ -198,7 +192,7 @@ export class PlayScene extends Phaser.Scene {
     if (spot.actor === 'headman') return 'headman'
     if (spot.actor === 'hunter') return 'hunter'
     if (spot.actor === 'doctor') return 'doctor'
-    if (spot.id === 'party') return 'assistant'
+    if (spot.id === 'party' || spot.sprite === 'assistant') return 'villager'
     return 'villager'
   }
 
@@ -217,8 +211,8 @@ export class PlayScene extends Phaser.Scene {
       onSound: () => this.toggleSound(),
       onMenu: () => this.openMenu(),
     })
-    this.hintBar = this.add.rectangle(W / 2, 1208, W - 28, 128, PAPER).setStrokeStyle(4, INK_N).setScrollFactor(0).setDepth(1800)
-    this.hintText = inkText(this, W / 2, 1208, '', 26, {
+    this.hintBar = this.add.rectangle(W / 2, 1236, W - 28, 80, PAPER).setStrokeStyle(4, INK_N).setScrollFactor(0).setDepth(1800)
+    this.hintText = inkText(this, W / 2, 1236, '', 24, {
       originX: 0.5, originY: 0.5, depth: 1801, align: 'center', wrap: 640,
     })
     this.marker = this.add.circle(0, 0, 54, 0x8a3030, 0).setStrokeStyle(7, 0x8a3030).setDepth(3000).setVisible(false)
@@ -233,7 +227,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   buildSpeech() {
-    this.box = this.add.rectangle(W / 2, 990, W - 32, 520, PAPER)
+    this.box = this.add.rectangle(W / 2, 1124, W - 24, 300, PAPER)
       .setStrokeStyle(5, INK_N)
       .setScrollFactor(0)
       .setDepth(1900)
@@ -241,9 +235,9 @@ export class PlayScene extends Phaser.Scene {
       .setInteractive()
     this.box.on('pointerdown', () => this.confirmSpeech())
     this.box.disableInteractive()
-    this.speaker = inkText(this, 56, 760, '', 28, { depth: 1902, bold: true })
-    this.body = inkText(this, 56, 820, '', 30, { depth: 1902, wrap: 610, leading: 8 })
-    this.cont = paperButton(this, 520, 1204, 280, 72, '', () => this.confirmSpeech(), 1903)
+    this.speaker = inkText(this, 40, 996, '', 26, { depth: 1902, bold: true })
+    this.body = inkText(this, 40, 1036, '', 24, { depth: 1902, wrap: 640, leading: 4 })
+    this.cont = paperButton(this, 530, 1224, 280, 64, '', () => this.confirmSpeech(), 1903)
     this.speaker.setVisible(false)
     this.body.setVisible(false)
     this.setButton(this.cont, false)
@@ -253,12 +247,18 @@ export class PlayScene extends Phaser.Scene {
     this.comicRoot = this.add.container(0, 0).setDepth(2000).setScrollFactor(0).setVisible(false)
     const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x100e0c).setScrollFactor(0).setInteractive()
     this.comicDim = dim
-    this.panelImage = this.add.image(W / 2, 470, ensureSprite(this, 'post')).setScrollFactor(0)
+    if (!this.textures.exists('blank')) {
+      const canvas = document.createElement('canvas')
+      canvas.width = 2
+      canvas.height = 2
+      this.textures.addCanvas('blank', canvas)
+    }
+    this.panelImage = this.add.image(W / 2, 470, 'blank').setScrollFactor(0)
     this.capBack = this.add.rectangle(W / 2, 980, W - 28, 300, PAPER).setStrokeStyle(4, INK_N).setScrollFactor(0)
     this.capSpeaker = inkText(this, 48, 860, '', 26, { depth: 2002, bold: true })
     this.capBody = inkText(this, 48, 908, '', 28, { depth: 2002, wrap: 630, leading: 6 })
-    this.pageLabel = inkText(this, W / 2, 188, '', 22, {
-      originX: 0.5, depth: 2002, color: '#f4efe6', align: 'center',
+    this.pageLabel = inkText(this, 660, 848, '', 20, {
+      originX: 1, originY: 0, depth: 2002, color: '#3a2a22', align: 'right',
     })
     this.backBtn = paperButton(this, 130, 1210, 180, 70, '', () => this.comicBack(), 2003)
     this.zoomBtn = paperButton(this, 360, 1210, 160, 70, '', () => this.toggleZoom(), 2003)
@@ -327,7 +327,7 @@ export class PlayScene extends Phaser.Scene {
     const lang = this.state.lang
     this.speaker.setText(speakerName(this.speech.speaker, lang))
     const text = line(this.speech.text, lang)
-    const size = text.length > 190 ? 26 : text.length > 110 ? 30 : 34
+    const size = text.length > 170 ? 22 : text.length > 90 ? 24 : 28
     this.body.setStyle({
       fontFamily: 'Sarabun, sans-serif',
       fontSize: `${size}px`,
@@ -445,19 +445,22 @@ export class PlayScene extends Phaser.Scene {
     const pages = this.comicBeat.pages
     const page = pages[this.comicPage]
     const key = `comic-${page.art}`
-    if (!this.textures.exists(key)) {
-      const canvas = document.createElement('canvas')
-      canvas.width = 680
-      canvas.height = 720
-      DRAW[page.art](canvas.getContext('2d'), 680, 720)
-      this.textures.addCanvas(key, canvas)
+    const place = () => {
+      if (!this.sys.isActive() || !this.comicOpen) return
+      this.panelImage.setTexture(key)
+      const fit = Math.min(660 / this.panelImage.width, 620 / this.panelImage.height)
+      this.panelImage.setScale(fit)
+      this.baseScaleX = fit
+      this.baseScaleY = fit
+      this.panelImage.setPosition(W / 2, 176 + (this.panelImage.displayHeight / 2))
+      this.zoomed = false
     }
-    this.panelImage.setTexture(key)
-    this.panelImage.setDisplaySize(680, 720)
-    this.baseScaleX = this.panelImage.scaleX
-    this.baseScaleY = this.panelImage.scaleY
-    this.panelImage.setPosition(W / 2, 470)
-    this.zoomed = false
+    if (this.textures.exists(key)) place()
+    else {
+      this.load.image(key, panelUrl(page.art))
+      this.load.once(`filecomplete-image-${key}`, place)
+      if (!this.load.isLoading()) this.load.start()
+    }
     this.capSpeaker.setText(speakerName(page.speaker || this.comicBeat.speaker || 'narrator', lang))
     const text = line(page.text, lang)
     const size = text.length > 180 ? 24 : 28
@@ -524,7 +527,9 @@ export class PlayScene extends Phaser.Scene {
       this.marker.setVisible(false)
       return
     }
-    this.marker.setPosition(spot.x, spot.y - 170)
+    const actor = this.actors.find((item) => item.spot === spot && item.image)
+    const top = actor ? actor.image.y - actor.image.displayHeight - 30 : spot.y - 320
+    this.marker.setPosition(spot.x, top)
     this.marker.setVisible(true)
   }
 
@@ -532,7 +537,7 @@ export class PlayScene extends Phaser.Scene {
     this.audio.unlock()
     if (over?.length) return
     if (this.menuOpen || this.askOpen || this.comicOpen || this.pending) return
-    if (pointer.y < 160 || pointer.y > 1140) return
+    if (pointer.y < 160 || pointer.y > 1190) return
     const spot = this.hitSpot(pointer.worldX, pointer.worldY)
     if (spot) this.onHotspot(spot)
     else if (pointer.worldY > 780) this.walkTo(pointer.worldX)
@@ -541,13 +546,13 @@ export class PlayScene extends Phaser.Scene {
   hitSpot(x, y) {
     const step = nextStep(this.state)
     let best = null
-    let bestD = 130 * 130
+    let bestD = 190 * 190
     for (const spot of this.spots) {
       const dx = spot.x - x
-      const dy = spot.y - 110 - y
+      const dy = spot.y - 280 - y
       const d = dx * dx + dy * dy
       const prefer = (step.type === 'act' && step.hotspot === spot.id) || (step.type === 'go' && spot.to === step.to)
-      if (prefer && d < 170 * 170) return spot
+      if (prefer && d < 220 * 220) return spot
       if (d < bestD) {
         bestD = d
         best = spot
@@ -584,7 +589,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   face(x) {
-    this.player.setScale(x < this.player.x ? -this.pScale : this.pScale, this.pScale)
+    this.player.setFlipX(x < this.player.x)
   }
 
   walkTo(x, done) {
@@ -708,7 +713,7 @@ export class PlayScene extends Phaser.Scene {
     this.cameras.main.scrollX += (goal - this.cameras.main.scrollX) * 0.16
     this.cameras.main.scrollY = 0
     if (this.walking) this.player.y = GROUND + Math.sin(this.time.now / 70) * 5
-    const labelY = this.player.y - this.player.displayHeight - 18
+    const labelY = this.player.y - this.player.displayHeight - 36
     this.playerLabel.setPosition(this.player.x, labelY)
     this.playerBack.setPosition(this.player.x, labelY)
     this.audio.pulse(this.time.now)
@@ -750,7 +755,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.askOpen) return { x: 250, y: 760, kind: 'yes' }
     if (this.menuOpen) return { x: W / 2, y: 840, kind: 'close-menu' }
     if (this.comicOpen) return { x: 570, y: 1210, kind: 'page', page: this.comicPage }
-    if (this.pending) return { x: 520, y: 1204, kind: 'read' }
+    if (this.pending) return { x: 530, y: 1224, kind: 'read' }
     if (this.arrow.visible) return { x: this.arrow.x, y: this.arrow.y, kind: 'arrow' }
     const spot = markerTarget(this.state)
     if (!spot) return { x: W / 2, y: 900, kind: 'wander' }

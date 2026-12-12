@@ -7,7 +7,7 @@ import { EndScene } from './scenes/EndScene.js'
 import { PanelScene } from './scenes/PanelScene.js'
 import { PlayScene } from './scenes/PlayScene.js'
 import { TitleScene } from './scenes/TitleScene.js'
-import { DRAW } from './art.js'
+import { PANEL_IDS } from './logic.js'
 
 async function boot() {
   if (document.fonts?.load) {
@@ -23,7 +23,7 @@ async function boot() {
 
   const params = new URLSearchParams(location.search)
   const panel = params.get('panel')
-  const preview = params.get('playtest') === '1' && panel && DRAW[panel]
+  const preview = params.get('playtest') === '1' && panel && PANEL_IDS.includes(panel)
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',

@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { DRAW } from '../art.js'
+import { panelUrl } from '../art.js'
 import { createAudio } from '../audio.js'
 import {
   SOURCE_CREDIT,
@@ -9,11 +9,15 @@ import {
   loadGame,
   saveGame,
 } from '../logic.js'
-import { W, addLangSound, inkText, paperButton } from '../ui.js'
+import { H, W, addLangSound, inkText, paperButton } from '../ui.js'
 
 export class TitleScene extends Phaser.Scene {
   constructor() {
     super('title')
+  }
+
+  preload() {
+    this.load.image('title-art', panelUrl('title'))
   }
 
   create() {
@@ -25,7 +29,9 @@ export class TitleScene extends Phaser.Scene {
     this.state = saved
 
     this.add.rectangle(W / 2, H / 2, W, H, 0xe6d3b0)
-    this.drawArt()
+    const art = this.add.image(W / 2, 530, 'title-art').setDepth(2)
+    const fit = Math.min(640 / art.width, 480 / art.height)
+    art.setScale(fit)
 
     this.title = inkText(this, W / 2, 118, '', 64, { originX: 0.5, originY: 0, bold: true, depth: 5, align: 'center' })
     this.sub = inkText(this, W / 2, 196, '', 28, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640 })
@@ -43,16 +49,6 @@ export class TitleScene extends Phaser.Scene {
     this.refresh()
     this.publish()
     this.input.on('pointerdown', () => this.audio.unlock())
-  }
-
-  drawArt() {
-    const canvas = document.createElement('canvas')
-    canvas.width = 640
-    canvas.height = 460
-    DRAW.title(canvas.getContext('2d'), 640, 460)
-    if (this.textures.exists('title-art')) this.textures.remove('title-art')
-    this.textures.addCanvas('title-art', canvas)
-    this.add.image(W / 2, 560, 'title-art').setDisplaySize(640, 460).setDepth(2)
   }
 
   refresh() {
