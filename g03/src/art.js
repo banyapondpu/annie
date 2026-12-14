@@ -72,3 +72,12 @@ export function backgroundKey(location, high) {
   if (location === 'bait' && high) return 'bait-high'
   return location
 }
+
+export function queuePlates(load, textures) {
+  const add = (key, src) => {
+    if (!textures.exists(key)) load.image(key, src)
+  }
+  for (const [id, src] of Object.entries(SPRITE_URLS)) add(`sp-${id}`, src)
+  for (const [id, src] of Object.entries(BACKGROUND_URLS)) add(`bg-${id}`, src)
+  for (const id of Object.keys(DRAW)) add(`comic-${id}`, panelUrl(id))
+}

@@ -11,6 +11,7 @@ import {
   PANEL_IDS,
   SOURCE_CREDIT,
   UI,
+  HAPTICS_KEY,
   arrivalX,
   baitHigh,
   beatStrings,
@@ -23,7 +24,9 @@ import {
   moodFor,
   nextStep,
   playThrough,
+  presentScare,
   saveGame,
+  scareFor,
   t,
   validateStory,
 } from './logic.js'
@@ -129,13 +132,41 @@ test('the hide cannot be climbed down, and the shot wakes him on the porch', () 
 
 test('save and load round-trip the language, mute, and place', () => {
   const storage = memory()
-  const state = { beat: 4, location: 'house', done: false, lang: 'en', mute: true }
+  const state = { beat: 4, location: 'house', done: false, lang: 'en', mute: true, haptics: false }
   saveGame(storage, state)
   assert.deepEqual(loadGame(storage), state)
+  assert.equal(storage.getItem(HAPTICS_KEY), '0')
   assert.equal(hasProgress(state), true)
   assert.equal(hasProgress(freshState()), false)
   storage.setItem('g03-sop-lor-suea', '{')
   assert.equal(loadGame(storage), null)
+})
+
+test('horror beats map to escalating scares', () => {
+  assert.equal(scareFor('verse'), null)
+  assert.equal(scareFor('clap').kind, 'clap')
+  assert.equal(scareFor('play', 'tiger').kind, 'emerge')
+  assert.equal(scareFor('play', 'play').kind, 'play')
+  assert.equal(scareFor('point').kind, 'point')
+  assert.equal(scareFor('shot', 'crouch').kind, 'crouch')
+  assert.equal(scareFor('shot', 'blackout').kind, 'shot')
+  const order = [
+    scareFor('clap'),
+    scareFor('play', 'tiger'),
+    scareFor('point'),
+    scareFor('shot', 'crouch'),
+    scareFor('shot', 'blackout'),
+  ]
+  for (let i = 1; i < order.length; i++) {
+    assert.ok(order[i].level > order[i - 1].level, order[i].kind)
+    assert.ok(order[i].shake > order[i - 1].shake, order[i].kind)
+  }
+  const full = scareFor('shot', 'blackout')
+  const calm = presentScare(full, { reducedMotion: true })
+  assert.ok(calm.shake < full.shake)
+  assert.ok(calm.flashAlpha < full.flashAlpha)
+  assert.ok(calm.duration < full.duration)
+  assert.equal(presentScare(null), null)
 })
 
 test('mood and arrival side follow the story', () => {

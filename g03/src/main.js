@@ -3,6 +3,7 @@ import '@fontsource/sarabun/latin-700.css'
 import '@fontsource/sarabun/thai-400.css'
 import '@fontsource/sarabun/thai-700.css'
 import Phaser from 'phaser'
+import { BootScene } from './scenes/BootScene.js'
 import { EndScene } from './scenes/EndScene.js'
 import { PanelScene } from './scenes/PanelScene.js'
 import { PlayScene } from './scenes/PlayScene.js'
@@ -38,7 +39,7 @@ async function boot() {
       width: 720,
       height: 1280,
     },
-    scene: preview ? [PanelScene] : [TitleScene, PlayScene, EndScene],
+    scene: preview ? [PanelScene] : [BootScene, TitleScene, PlayScene, EndScene],
   })
 
   if (params.has('shot') || params.has('playtest')) window.__GAME = game

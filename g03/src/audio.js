@@ -6,6 +6,7 @@ export function createAudio() {
   let noiseGain = null
   let droneGain = null
   let heart = null
+  let noiseBuffer = null
   let muted = false
   let mood = 'day'
   let started = false
@@ -23,6 +24,7 @@ export function createAudio() {
     const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate)
     const data = buffer.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    noiseBuffer = buffer
     const source = ctx.createBufferSource()
     source.buffer = buffer
     source.loop = true
@@ -69,6 +71,25 @@ export function createAudio() {
     const quiet = mood === 'horror' || mood === 'night'
     noiseGain.gain.value = quiet ? 0.008 : mood === 'forest' ? 0.02 : 0.028
     droneGain.gain.value = mood === 'horror' ? 0.07 : mood === 'night' ? 0.04 : 0.02
+  }
+
+  function noiseHit(dur, freq, gain) {
+    if (!ctx || !noiseBuffer || muted || !started) return
+    const source = ctx.createBufferSource()
+    source.buffer = noiseBuffer
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.frequency.value = freq
+    filter.Q.value = 0.7
+    const amp = ctx.createGain()
+    const now = ctx.currentTime
+    amp.gain.setValueAtTime(gain, now)
+    amp.gain.exponentialRampToValueAtTime(0.001, now + dur)
+    source.connect(filter)
+    filter.connect(amp)
+    amp.connect(master)
+    source.start(now)
+    source.stop(now + dur + 0.02)
   }
 
   function blip(freq, dur, type, gain) {
@@ -118,6 +139,28 @@ export function createAudio() {
     shot() {
       blip(140, 0.18, 'square', 0.08)
       blip(50, 0.4, 'sawtooth', 0.06)
+    },
+    sting(kind) {
+      if (kind === 'clap') {
+        blip(920, 0.09, 'sawtooth', 0.045)
+        blip(1380, 0.16, 'square', 0.03)
+        noiseHit(0.14, 2200, 0.08)
+      } else if (kind === 'growl') {
+        blip(52, 0.55, 'sawtooth', 0.055)
+        blip(78, 0.4, 'triangle', 0.04)
+        noiseHit(0.35, 180, 0.06)
+      } else if (kind === 'point') {
+        blip(466, 0.22, 'square', 0.035)
+        blip(490, 0.28, 'sawtooth', 0.028)
+        noiseHit(0.18, 900, 0.04)
+      } else if (kind === 'crouch') {
+        blip(42, 0.4, 'sine', 0.07)
+        blip(84, 0.22, 'triangle', 0.04)
+        noiseHit(0.28, 140, 0.07)
+      } else if (kind === 'shot') {
+        this.shot()
+        noiseHit(0.22, 700, 0.1)
+      }
     },
     pulse(time) {
       if (!heart || muted || mood !== 'horror') {

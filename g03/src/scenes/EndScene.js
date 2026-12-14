@@ -1,5 +1,4 @@
 import Phaser from 'phaser'
-import { panelUrl } from '../art.js'
 import { createAudio } from '../audio.js'
 import { BEATS, SOURCE_CREDIT, UI, freshState, saveGame, t } from '../logic.js'
 import { H, W, addLangSound, inkText, paperButton } from '../ui.js'
@@ -9,16 +8,12 @@ export class EndScene extends Phaser.Scene {
     super('end')
   }
 
-  preload() {
-    this.load.image('end-art', panelUrl('merit'))
-  }
-
   create() {
     this.audio = this.registry.get('audio') || createAudio()
     this.registry.set('audio', this.audio)
     this.state = this.registry.get('state')
     this.add.rectangle(W / 2, H / 2, W, H, 0xe6d3b0)
-    const art = this.add.image(W / 2, 400, 'end-art')
+    const art = this.add.image(W / 2, 400, 'comic-merit')
     art.setScale(Math.min(640 / art.width, 420 / art.height))
 
     this.heading = inkText(this, W / 2, 130, '', 40, { originX: 0.5, bold: true, depth: 4, align: 'center' })
@@ -33,6 +28,7 @@ export class EndScene extends Phaser.Scene {
       depth: 8,
       onLang: (lang) => this.setLang(lang),
       onSound: () => this.toggleSound(),
+      onHaptics: () => this.toggleHaptics(),
     })
     this.refresh()
     this.audio.setMood('end')
@@ -67,8 +63,16 @@ export class EndScene extends Phaser.Scene {
     this.chrome.paint()
   }
 
+  toggleHaptics() {
+    this.audio.unlock()
+    this.state = { ...this.state, haptics: this.state.haptics === false }
+    this.registry.set('state', this.state)
+    saveGame(localStorage, this.state)
+    this.chrome.paint()
+  }
+
   replay() {
-    const next = freshState({ lang: this.state.lang, mute: this.state.mute })
+    const next = freshState({ lang: this.state.lang, mute: this.state.mute, haptics: this.state.haptics })
     this.registry.set('state', next)
     saveGame(localStorage, next)
     this.scene.start('play')

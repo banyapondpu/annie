@@ -62,21 +62,25 @@ export function addLangSound(scene, opts = {}) {
   const langOf = () => state().lang
   const th = paperButton(scene, 548, 46, 78, 58, 'TH', () => opts.onLang?.('th'), depth)
   const en = paperButton(scene, 638, 46, 78, 58, 'EN', () => opts.onLang?.('en'), depth)
-  const sound = paperButton(scene, 118, 46, 150, 58, '', () => opts.onSound?.(), depth)
+  const sound = paperButton(scene, 78, 46, 112, 58, '', () => opts.onSound?.(), depth)
+  const haptics = paperButton(scene, 198, 46, 112, 58, '', () => opts.onHaptics?.(), depth)
   const menu = opts.onMenu
-    ? paperButton(scene, 292, 46, 120, 58, '', () => opts.onMenu(), depth)
+    ? paperButton(scene, 318, 46, 108, 58, '', () => opts.onMenu(), depth)
     : null
 
   function paint() {
     const lang = langOf()
+    const current = state()
     th.setFill(lang === 'th' ? 0xcbb892 : PAPER)
     en.setFill(lang === 'en' ? 0xcbb892 : PAPER)
-    sound.setLabel(state().mute ? UI.soundOff[lang] : UI.soundOn[lang])
+    sound.setLabel(current.mute ? UI.soundOff[lang] : UI.soundOn[lang])
+    haptics.setLabel(current.haptics === false ? UI.hapticsOff[lang] : UI.hapticsOn[lang])
+    haptics.setFill(current.haptics === false ? PAPER : 0xcbb892)
     menu?.setLabel(UI.menu[lang])
   }
 
   paint()
-  return { paint, th, en, sound, menu }
+  return { paint, th, en, sound, haptics, menu }
 }
 
 export function speakerName(id, lang) {

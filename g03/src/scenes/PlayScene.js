@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { BACKGROUND_URLS, DRAW, SPRITE_URLS, backgroundKey, panelUrl } from '../art.js'
+import { backgroundKey, panelUrl, queuePlates } from '../art.js'
 import { createAudio } from '../audio.js'
 import {
   ACTORS,
@@ -22,8 +22,10 @@ import {
   markerTarget,
   moodFor,
   nextStep,
+  presentScare,
   placeLabel,
   saveGame,
+  scareFor,
   t,
   walkBounds,
   worldWidth,
@@ -49,9 +51,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   preload() {
-    for (const [id, src] of Object.entries(SPRITE_URLS)) this.load.image(`sp-${id}`, src)
-    for (const [id, src] of Object.entries(BACKGROUND_URLS)) this.load.image(`bg-${id}`, src)
-    for (const id of Object.keys(DRAW)) this.load.image(`comic-${id}`, panelUrl(id))
+    queuePlates(this.load, this.textures)
   }
 
   create() {
@@ -71,6 +71,9 @@ export class PlayScene extends Phaser.Scene {
     this.labels = []
     this.actors = []
     this.spots = []
+    this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false
+    this.bodyHome = 1036
+    this.capHome = 908
 
     this.drawBackground()
     this.spawnPlayer()
@@ -209,6 +212,7 @@ export class PlayScene extends Phaser.Scene {
       depth: 3200,
       onLang: (lang) => this.setLang(lang),
       onSound: () => this.toggleSound(),
+      onHaptics: () => this.toggleHaptics(),
       onMenu: () => this.openMenu(),
     })
     this.hintBar = this.add.rectangle(W / 2, 1236, W - 28, 80, PAPER).setStrokeStyle(4, INK_N).setScrollFactor(0).setDepth(1800)
@@ -254,6 +258,8 @@ export class PlayScene extends Phaser.Scene {
       this.textures.addCanvas('blank', canvas)
     }
     this.panelImage = this.add.image(W / 2, 470, 'blank').setScrollFactor(0)
+    this.flash = this.add.rectangle(W / 2, 470, 680, 660, 0xffffff, 1).setAlpha(0).setScrollFactor(0)
+    this.vignette = this.add.rectangle(W / 2, 470, 680, 660, 0x000000, 0.55).setAlpha(0).setScrollFactor(0)
     this.capBack = this.add.rectangle(W / 2, 980, W - 28, 300, PAPER).setStrokeStyle(4, INK_N).setScrollFactor(0)
     this.capSpeaker = inkText(this, 48, 860, '', 26, { depth: 2002, bold: true })
     this.capBody = inkText(this, 48, 908, '', 28, { depth: 2002, wrap: 630, leading: 6 })
@@ -263,7 +269,11 @@ export class PlayScene extends Phaser.Scene {
     this.backBtn = paperButton(this, 130, 1210, 180, 70, '', () => this.comicBack(), 2003)
     this.zoomBtn = paperButton(this, 360, 1210, 160, 70, '', () => this.toggleZoom(), 2003)
     this.nextBtn = paperButton(this, 570, 1210, 220, 70, '', () => this.comicNext(), 2003)
-    this.comicRoot.add([dim, this.panelImage, this.capBack, this.capSpeaker, this.capBody, this.pageLabel, this.backBtn.rect, this.backBtn.text, this.zoomBtn.rect, this.zoomBtn.text, this.nextBtn.rect, this.nextBtn.text])
+    this.comicRoot.add([
+      dim, this.panelImage, this.flash, this.vignette, this.capBack,
+      this.capSpeaker, this.capBody, this.pageLabel,
+      this.backBtn.rect, this.backBtn.text, this.zoomBtn.rect, this.zoomBtn.text, this.nextBtn.rect, this.nextBtn.text,
+    ])
     this.setButton(this.backBtn, false)
     this.setButton(this.zoomBtn, false)
     this.setButton(this.nextBtn, false)
@@ -317,7 +327,7 @@ export class PlayScene extends Phaser.Scene {
     }
     this.chrome.paint()
     if (this.speech) this.renderSpeech()
-    if (this.comicOpen) this.renderComic()
+    if (this.comicOpen) this.renderComic({ scare: false, refit: false })
     if (this.menuOpen) this.paintMenu()
     if (this.askOpen) this.paintAsk()
     this.cont.setLabel(UI.tapContinue[lang])
@@ -436,10 +446,10 @@ export class PlayScene extends Phaser.Scene {
     this.marker.setVisible(false)
     this.hintBar.setVisible(false)
     this.hintText.setVisible(false)
-    this.renderComic()
+    this.renderComic({ scare: true })
   }
 
-  renderComic() {
+  renderComic(opts = {}) {
     if (!this.comicOpen) return
     const lang = this.state.lang
     const pages = this.comicBeat.pages
@@ -454,8 +464,14 @@ export class PlayScene extends Phaser.Scene {
       this.baseScaleY = fit
       this.panelImage.setPosition(W / 2, 176 + (this.panelImage.displayHeight / 2))
       this.zoomed = false
+      this.flash.setPosition(this.panelImage.x, this.panelImage.y)
+      this.vignette.setPosition(this.panelImage.x, this.panelImage.y)
+      this.startKenBurns(fit)
+      if (opts.scare) this.playScare(this.comicBeat.id, page.art)
     }
-    if (this.textures.exists(key)) place()
+    if (!opts.refit && this.panelImage.texture?.key === key) {
+      /* keep the plate and any ken burns already running */
+    } else if (this.textures.exists(key)) place()
     else {
       this.load.image(key, panelUrl(page.art))
       this.load.once(`filecomplete-image-${key}`, place)
@@ -474,15 +490,42 @@ export class PlayScene extends Phaser.Scene {
     this.capBody.setText(text)
     this.pageLabel.setText(`${UI.page[lang]} ${this.comicPage + 1} / ${pages.length}`)
     this.backBtn.setLabel(UI.back[lang])
-    this.zoomBtn.setLabel(UI.zoomIn[lang])
+    this.zoomBtn.setLabel(this.zoomed ? UI.zoomOut[lang] : UI.zoomIn[lang])
     this.nextBtn.setLabel(this.comicPage === pages.length - 1 ? UI.onward[lang] : UI.next[lang])
-    this.audio.cue(page.art)
+  }
+
+  startKenBurns(fit) {
+    this.kenBurns?.stop()
+    this.kenBurns = null
+    if (this.reducedMotion || !fit) return
+    this.kenBurns = this.tweens.add({
+      targets: this.panelImage,
+      scaleX: fit * 1.055,
+      scaleY: fit * 1.055,
+      duration: 9000,
+      ease: 'Sine.easeOut',
+    })
+  }
+
+  playScare(beatId, art) {
+    const spec = presentScare(scareFor(beatId, art), { reducedMotion: this.reducedMotion })
+    if (!spec) return
+    if (spec.shake > 0.0008) this.cameras.main.shake(spec.duration, spec.shake)
+    this.flash.setFillStyle(spec.flash, 1)
+    this.flash.setAlpha(spec.flashAlpha)
+    this.vignette.setAlpha(Math.min(0.55, spec.flashAlpha + 0.12))
+    this.tweens.add({ targets: this.flash, alpha: 0, duration: spec.duration, ease: 'Linear' })
+    this.tweens.add({ targets: this.vignette, alpha: 0, duration: spec.duration + 180, ease: 'Sine.easeOut' })
+    if (this.state.haptics !== false && typeof navigator !== 'undefined' && navigator.vibrate) {
+      try { navigator.vibrate(spec.vibrate) } catch { /* optional */ }
+    }
+    this.audio.sting(spec.sting)
   }
 
   comicBack() {
     if (!this.comicOpen || this.comicPage === 0) return
     this.comicPage -= 1
-    this.renderComic()
+    this.renderComic({ scare: true })
   }
 
   comicNext() {
@@ -492,7 +535,7 @@ export class PlayScene extends Phaser.Scene {
     const pages = this.comicBeat.pages
     if (this.comicPage < pages.length - 1) {
       this.comicPage += 1
-      this.renderComic()
+      this.renderComic({ scare: true })
       return
     }
     this.comicOpen = false
@@ -506,6 +549,8 @@ export class PlayScene extends Phaser.Scene {
 
   toggleZoom() {
     if (!this.comicOpen) return
+    this.kenBurns?.stop()
+    this.kenBurns = null
     this.zoomed = !this.zoomed
     const factor = this.zoomed ? 1.85 : 1
     this.panelImage.setScale(this.baseScaleX * factor, this.baseScaleY * factor)
@@ -650,6 +695,14 @@ export class PlayScene extends Phaser.Scene {
     this.chrome.paint()
   }
 
+  toggleHaptics() {
+    this.audio.unlock()
+    this.state = { ...this.state, haptics: this.state.haptics === false }
+    this.registry.set('state', this.state)
+    saveGame(localStorage, this.state)
+    this.chrome.paint()
+  }
+
   openMenu() {
     this.menuOpen = true
     this.menuLayer.setVisible(true)
@@ -700,7 +753,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   doRestart() {
-    const next = freshState({ lang: this.state.lang, mute: this.state.mute })
+    const next = freshState({ lang: this.state.lang, mute: this.state.mute, haptics: this.state.haptics })
     this.registry.set('state', next)
     saveGame(localStorage, next)
     this.scene.restart()
@@ -718,6 +771,14 @@ export class PlayScene extends Phaser.Scene {
     this.playerBack.setPosition(this.player.x, labelY)
     this.audio.pulse(this.time.now)
     this.placeArrow()
+    const wobble = this.haunted() && !this.reducedMotion ? Math.sin(this.time.now / 85) * 1.1 : 0
+    if (this.body?.visible) this.body.y = this.bodyHome + wobble
+    if (this.comicOpen && this.capBody) this.capBody.y = this.capHome + wobble
+  }
+
+  haunted() {
+    const id = BEATS[this.state.beat]?.id
+    return id === 'clap' || id === 'play' || id === 'no-shot' || id === 'stare' || id === 'hope' || id === 'point' || id === 'shot'
   }
 
   placeArrow() {

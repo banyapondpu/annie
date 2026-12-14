@@ -1,5 +1,4 @@
 import Phaser from 'phaser'
-import { panelUrl } from '../art.js'
 import { createAudio } from '../audio.js'
 import {
   SOURCE_CREDIT,
@@ -7,6 +6,7 @@ import {
   freshState,
   hasProgress,
   loadGame,
+  readHaptics,
   saveGame,
 } from '../logic.js'
 import { H, W, addLangSound, inkText, paperButton } from '../ui.js'
@@ -16,20 +16,16 @@ export class TitleScene extends Phaser.Scene {
     super('title')
   }
 
-  preload() {
-    this.load.image('title-art', panelUrl('title'))
-  }
-
   create() {
     const audio = this.registry.get('audio') || createAudio()
     this.registry.set('audio', audio)
     this.audio = audio
-    const saved = loadGame(localStorage) || freshState()
+    const saved = loadGame(localStorage) || freshState({ haptics: readHaptics(localStorage) })
     this.registry.set('state', saved)
     this.state = saved
 
     this.add.rectangle(W / 2, H / 2, W, H, 0xe6d3b0)
-    const art = this.add.image(W / 2, 530, 'title-art').setDepth(2)
+    const art = this.add.image(W / 2, 530, 'comic-title').setDepth(2)
     const fit = Math.min(640 / art.width, 480 / art.height)
     art.setScale(fit)
 
@@ -45,9 +41,11 @@ export class TitleScene extends Phaser.Scene {
       depth: 8,
       onLang: (lang) => this.setLang(lang),
       onSound: () => this.toggleSound(),
+      onHaptics: () => this.toggleHaptics(),
     })
     this.refresh()
     this.publish()
+    this.cameras.main.fadeIn(420, 0x1a, 0x12, 0x0e)
     this.input.on('pointerdown', () => this.audio.unlock())
   }
 
@@ -92,6 +90,14 @@ export class TitleScene extends Phaser.Scene {
     this.chrome.paint()
   }
 
+  toggleHaptics() {
+    this.audio.unlock()
+    this.state = { ...this.state, haptics: this.state.haptics === false }
+    this.registry.set('state', this.state)
+    saveGame(localStorage, this.state)
+    this.chrome.paint()
+  }
+
   primaryAction() {
     this.audio.unlock()
     this.audio.setMuted(this.state.mute)
@@ -102,7 +108,7 @@ export class TitleScene extends Phaser.Scene {
 
   secondaryAction() {
     this.audio.unlock()
-    const next = freshState({ lang: this.state.lang, mute: this.state.mute })
+    const next = freshState({ lang: this.state.lang, mute: this.state.mute, haptics: this.state.haptics })
     this.state = next
     this.registry.set('state', next)
     saveGame(localStorage, next)

@@ -3,6 +3,7 @@
 // about a forest monk, is not part of this game.
 
 export const SAVE_KEY = 'g03-sop-lor-suea'
+export const HAPTICS_KEY = 'g03-haptics'
 export const SAVE_VERSION = 1
 
 export const SOURCE_CREDIT = {
@@ -37,7 +38,9 @@ export const UI = {
   readHint: { th: 'แตะกรอบล่าง เพื่ออ่านต่อ', en: 'Tap the lower panel to read on.' },
   lookHint: { th: 'เดินไปดูจุดที่มีวงแดง', en: 'Walk to the place with the red ring and look.' },
   hideHint: { th: 'ขึ้นห้างแล้ว ลงไม่ได้จนกว่าจะสว่าง', en: 'You are in the hide. You cannot climb down before light.' },
-  loading: { th: 'กำลังลงหมึก…', en: 'Inking the pages…' },
+  loading: { th: 'กำลังจุดตะเกียง…', en: 'Lighting the lantern…' },
+  hapticsOn: { th: 'สั่น', en: 'Buzz' },
+  hapticsOff: { th: 'นิ่ง', en: 'Still' },
   page: { th: 'หน้า', en: 'Page' },
   saved: { th: 'บันทึกแล้ว', en: 'Saved' },
 }
@@ -875,7 +878,48 @@ export function freshState(partial = {}) {
     done: false,
     lang: partial.lang === 'en' ? 'en' : 'th',
     mute: !!partial.mute,
+    haptics: partial.haptics !== undefined ? !!partial.haptics : true,
   }
+}
+
+const SCARES = {
+  clap: { kind: 'clap', level: 1, shake: 0.0032, flash: 0xffffff, flashAlpha: 0.5, duration: 480, vibrate: [28, 36, 28], sting: 'clap' },
+  emerge: { kind: 'emerge', level: 2, shake: 0.0046, flash: 0xf0e2c4, flashAlpha: 0.34, duration: 340, vibrate: [18, 24, 70], sting: 'growl' },
+  point: { kind: 'point', level: 3, shake: 0.006, flash: 0x8d2424, flashAlpha: 0.4, duration: 380, vibrate: [36, 28, 90], sting: 'point' },
+  crouch: { kind: 'crouch', level: 4, shake: 0.0076, flash: 0x6a1818, flashAlpha: 0.55, duration: 560, vibrate: [48, 36, 80, 36, 70], sting: 'crouch' },
+  shot: { kind: 'shot', level: 5, shake: 0.011, flash: 0xffffff, flashAlpha: 0.7, duration: 300, vibrate: [90, 40, 140], sting: 'shot' },
+}
+
+export function scareFor(beatId, pageArt) {
+  if (beatId === 'clap') return SCARES.clap
+  if (beatId === 'play') return pageArt === 'play' ? { ...SCARES.emerge, kind: 'play' } : SCARES.emerge
+  if (beatId === 'point') return SCARES.point
+  if (beatId === 'shot') return pageArt === 'blackout' ? SCARES.shot : SCARES.crouch
+  return null
+}
+
+export function presentScare(spec, options = {}) {
+  if (!spec) return null
+  if (!options.reducedMotion) return spec
+  return {
+    ...spec,
+    shake: spec.shake * 0.18,
+    flashAlpha: spec.flashAlpha * 0.22,
+    duration: Math.max(80, Math.round(spec.duration * 0.55)),
+    vibrate: spec.vibrate.map((ms) => Math.round(ms * 0.4)),
+  }
+}
+
+export function readHaptics(storage) {
+  try {
+    return storage.getItem(HAPTICS_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+export function writeHaptics(storage, on) {
+  storage.setItem(HAPTICS_KEY, on ? '1' : '0')
 }
 
 export function worldWidth(location) {
@@ -1177,6 +1221,8 @@ export function validateStory() {
 }
 
 export function saveGame(storage, state) {
+  const haptics = state.haptics !== false
+  writeHaptics(storage, haptics)
   storage.setItem(SAVE_KEY, JSON.stringify({
     v: SAVE_VERSION,
     beat: state.beat,
@@ -1184,6 +1230,7 @@ export function saveGame(storage, state) {
     done: !!state.done,
     lang: state.lang === 'en' ? 'en' : 'th',
     mute: !!state.mute,
+    haptics,
   }))
 }
 
@@ -1195,12 +1242,13 @@ export function loadGame(storage) {
     if (!data || data.v !== SAVE_VERSION) return null
     const lang = data.lang === 'en' ? 'en' : 'th'
     const mute = !!data.mute
+    const haptics = typeof data.haptics === 'boolean' ? data.haptics : readHaptics(storage)
     const done = !!data.done
     let beat = Number.isFinite(data.beat) ? Math.floor(data.beat) : 0
     if (done) beat = BEATS.length
     else beat = Math.min(BEATS.length - 1, Math.max(0, beat))
     const location = LOCATIONS[data.location] ? data.location : (done ? 'porch' : 'entrance')
-    return { beat, location, done, lang, mute }
+    return { beat, location, done, lang, mute, haptics }
   } catch {
     return null
   }
