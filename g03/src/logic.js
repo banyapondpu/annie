@@ -41,6 +41,10 @@ export const UI = {
   loading: { th: 'กำลังจุดตะเกียง…', en: 'Lighting the lantern…' },
   hapticsOn: { th: 'สั่น', en: 'Buzz' },
   hapticsOff: { th: 'นิ่ง', en: 'Still' },
+  holdTitle: { th: 'กลั้นหายใจ', en: 'Hold your breath' },
+  holdBreath: { th: 'แตะค้างไว้เพื่อกลั้นหายใจ', en: 'Hold to hold your breath' },
+  breath: { th: 'ลมหายใจ', en: 'Breath' },
+  suspicion: { th: 'สายตาเสือ', en: "The tiger's eye" },
   page: { th: 'หน้า', en: 'Page' },
   saved: { th: 'บันทึกแล้ว', en: 'Saved' },
 }
@@ -879,6 +883,98 @@ export function freshState(partial = {}) {
     lang: partial.lang === 'en' ? 'en' : 'th',
     mute: !!partial.mute,
     haptics: partial.haptics !== undefined ? !!partial.haptics : true,
+    breathFails: Math.max(0, partial.breathFails | 0),
+  }
+}
+
+export const BREATH = {
+  winAt: 12,
+  drainPerSec: 0.2,
+  refillPerSec: 0.5,
+  lookSuspicion: 0.4,
+  gaspSuspicion: 0.45,
+  gaspBreath: 0.3,
+  warnLead: 0.6,
+  looks: [2.9, 6.0, 9.0],
+  assistAfter: 2,
+  assistScale: 1.3,
+}
+
+export function breathLooks(fails = 0) {
+  const scale = fails >= BREATH.assistAfter ? BREATH.assistScale : 1
+  return BREATH.looks.map((time, index) => ({
+    index,
+    warnAt: time * scale - BREATH.warnLead,
+    lookAt: time * scale,
+  }))
+}
+
+export function createBreath(fails = 0) {
+  return {
+    t: 0,
+    breath: 1,
+    suspicion: 0,
+    holding: false,
+    fails: Math.max(0, fails | 0),
+    gasped: false,
+    phase: 'play',
+  }
+}
+
+export function stepBreath(state, dt, holding) {
+  if (!state || state.phase !== 'play') return { state, events: [] }
+  const events = []
+  const t0 = state.t
+  const t1 = t0 + dt
+  let breath = state.breath
+  let suspicion = state.suspicion
+  let gasped = state.gasped
+
+  if (state.holding && !holding) events.push({ type: 'exhale' })
+  if (!state.holding && holding) events.push({ type: 'hold' })
+
+  if (holding) breath = Math.max(0, breath - BREATH.drainPerSec * dt)
+  else breath = Math.min(1, breath + BREATH.refillPerSec * dt)
+
+  if (breath > BREATH.gaspBreath + 0.12) gasped = false
+  if (holding && breath <= 0 && !gasped) {
+    gasped = true
+    breath = BREATH.gaspBreath
+    suspicion += BREATH.gaspSuspicion
+    events.push({ type: 'gasp' })
+  }
+
+  for (const look of breathLooks(state.fails)) {
+    if (t0 < look.warnAt && t1 >= look.warnAt) events.push({ type: 'warn', index: look.index })
+    if (t0 < look.lookAt && t1 >= look.lookAt) {
+      events.push({ type: 'look', index: look.index })
+      if (!holding) {
+        suspicion += BREATH.lookSuspicion
+        events.push({ type: 'caught', index: look.index })
+      }
+    }
+  }
+
+  let phase = 'play'
+  if (suspicion >= 1) {
+    phase = 'fail'
+    events.push({ type: 'fail' })
+  } else if (t1 >= BREATH.winAt) {
+    phase = 'win'
+    events.push({ type: 'win' })
+  }
+
+  return {
+    state: {
+      ...state,
+      t: t1,
+      breath,
+      suspicion: Math.min(1.5, suspicion),
+      holding: !!holding,
+      gasped,
+      phase,
+    },
+    events,
   }
 }
 
@@ -1231,6 +1327,7 @@ export function saveGame(storage, state) {
     lang: state.lang === 'en' ? 'en' : 'th',
     mute: !!state.mute,
     haptics,
+    breathFails: Math.max(0, state.breathFails | 0),
   }))
 }
 
@@ -1243,12 +1340,13 @@ export function loadGame(storage) {
     const lang = data.lang === 'en' ? 'en' : 'th'
     const mute = !!data.mute
     const haptics = typeof data.haptics === 'boolean' ? data.haptics : readHaptics(storage)
+    const breathFails = Number.isFinite(data.breathFails) ? Math.max(0, data.breathFails) : 0
     const done = !!data.done
     let beat = Number.isFinite(data.beat) ? Math.floor(data.beat) : 0
     if (done) beat = BEATS.length
     else beat = Math.min(BEATS.length - 1, Math.max(0, beat))
     const location = LOCATIONS[data.location] ? data.location : (done ? 'porch' : 'entrance')
-    return { beat, location, done, lang, mute, haptics }
+    return { beat, location, done, lang, mute, haptics, breathFails }
   } catch {
     return null
   }

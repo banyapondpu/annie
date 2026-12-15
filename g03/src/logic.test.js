@@ -24,9 +24,13 @@ import {
   moodFor,
   nextStep,
   playThrough,
+  BREATH,
+  breathLooks,
+  createBreath,
   presentScare,
   saveGame,
   scareFor,
+  stepBreath,
   t,
   validateStory,
 } from './logic.js'
@@ -132,7 +136,7 @@ test('the hide cannot be climbed down, and the shot wakes him on the porch', () 
 
 test('save and load round-trip the language, mute, and place', () => {
   const storage = memory()
-  const state = { beat: 4, location: 'house', done: false, lang: 'en', mute: true, haptics: false }
+  const state = { beat: 4, location: 'house', done: false, lang: 'en', mute: true, haptics: false, breathFails: 0 }
   saveGame(storage, state)
   assert.deepEqual(loadGame(storage), state)
   assert.equal(storage.getItem(HAPTICS_KEY), '0')
@@ -167,6 +171,53 @@ test('horror beats map to escalating scares', () => {
   assert.ok(calm.flashAlpha < full.flashAlpha)
   assert.ok(calm.duration < full.duration)
   assert.equal(presentScare(null), null)
+})
+
+function runBreath(fails, holdingAt, dt = 0.05) {
+  let state = createBreath(fails)
+  const seen = []
+  let guard = 0
+  while (state.phase === 'play' && guard++ < 400) {
+    const stepped = stepBreath(state, dt, holdingAt(state.t))
+    state = stepped.state
+    seen.push(...stepped.events)
+  }
+  return { state, seen }
+}
+
+test('holding through the looks wins the breath game', () => {
+  const looks = breathLooks(0)
+  const played = runBreath(0, (t) => looks.some((look) => t >= look.lookAt - 0.55 && t <= look.lookAt + 0.12))
+  assert.equal(played.state.phase, 'win')
+  assert.ok(played.state.t >= BREATH.winAt)
+  assert.ok(played.state.suspicion < 1)
+  assert.equal(played.seen.filter((event) => event.type === 'look').length, 3)
+  assert.equal(played.seen.some((event) => event.type === 'caught'), false)
+  assert.equal(played.seen.some((event) => event.type === 'fail'), false)
+})
+
+test('breathing while the tiger looks fails, and two fails slow the next turns', () => {
+  const careless = runBreath(0, () => false)
+  assert.equal(careless.state.phase, 'fail')
+  assert.ok(careless.state.t < BREATH.winAt)
+  assert.ok(careless.seen.filter((event) => event.type === 'caught').length >= 2)
+  const gasping = runBreath(0, () => true)
+  assert.equal(gasping.seen.some((event) => event.type === 'gasp'), true)
+  assert.ok(gasping.state.suspicion > 0)
+
+  const normal = breathLooks(0)
+  const once = breathLooks(1)
+  const helped = breathLooks(2)
+  assert.equal(once[0].lookAt, normal[0].lookAt)
+  for (const look of normal) {
+    assert.ok(Math.abs(look.lookAt - look.warnAt - BREATH.warnLead) < 0.001)
+  }
+  assert.ok(Math.abs(helped[1].lookAt / normal[1].lookAt - BREATH.assistScale) < 0.001)
+  assert.ok(helped[2].lookAt < BREATH.winAt)
+  assert.ok(helped[0].lookAt > normal[0].lookAt * 1.2)
+  const storage = memory()
+  saveGame(storage, { ...freshState(), beat: 8, location: 'bait', breathFails: 2 })
+  assert.equal(loadGame(storage).breathFails, 2)
 })
 
 test('mood and arrival side follow the story', () => {

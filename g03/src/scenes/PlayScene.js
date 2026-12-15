@@ -13,8 +13,10 @@ import {
   beatIndex,
   canTravel,
   chapterOf,
+  BREATH,
   confirm,
   corpsePose,
+  createBreath,
   freshState,
   hintText,
   isVisible,
@@ -26,6 +28,7 @@ import {
   placeLabel,
   saveGame,
   scareFor,
+  stepBreath,
   t,
   walkBounds,
   worldWidth,
@@ -86,12 +89,27 @@ export class PlayScene extends Phaser.Scene {
     this.audio.setMuted(this.state.mute)
     this.audio.setMood(moodFor(this.state))
 
+    this.heldPointers = new Set()
+    this.holdingBreath = false
     const step = nextStep(this.state)
-    if (step.type === 'read' && step.beat.kind === 'comic') this.openComic(step.beat, { type: 'read' })
+    if (step.type === 'act' && step.beat?.id === 'shot') this.openComic(step.beat, { type: 'act', hotspot: step.hotspot })
+    else if (step.type === 'read' && step.beat.kind === 'comic') this.openComic(step.beat, { type: 'read' })
     else if (step.type === 'read') this.openSpeech(step.beat, { type: 'read' })
     else this.refreshMarker()
 
-    this.input.on('pointerdown', (pointer, over) => this.onWorld(pointer, over))
+    this.input.on('pointerdown', (pointer, over) => {
+      if (this.breath?.phase === 'play') {
+        this.heldPointers.add(pointer.id)
+        this.holdingBreath = true
+      }
+      this.onWorld(pointer, over)
+    })
+    const release = (pointer) => {
+      this.heldPointers.delete(pointer.id)
+      this.holdingBreath = this.heldPointers.size > 0
+    }
+    this.input.on('pointerup', release)
+    this.input.on('pointerupoutside', release)
     this.input.on('pointermove', (pointer) => this.onDrag(pointer))
     this.publish()
     if (this.state.spawnFrom) {
@@ -269,9 +287,19 @@ export class PlayScene extends Phaser.Scene {
     this.backBtn = paperButton(this, 130, 1210, 180, 70, '', () => this.comicBack(), 2003)
     this.zoomBtn = paperButton(this, 360, 1210, 160, 70, '', () => this.toggleZoom(), 2003)
     this.nextBtn = paperButton(this, 570, 1210, 220, 70, '', () => this.comicNext(), 2003)
+    const tigerKey = this.textures.exists('sp-tigerCrouch') ? 'sp-tigerCrouch' : 'blank'
+    this.breathTiger = this.add.image(W / 2, 720, tigerKey).setOrigin(0.5, 0.82).setVisible(false)
+    this.breathTrack = this.add.rectangle(W / 2, 1096, 624, 18, 0xefe6d6).setStrokeStyle(3, INK_N).setVisible(false)
+    this.breathFill = this.add.rectangle(48, 1096, 624, 10, INK_N).setOrigin(0, 0.5).setVisible(false)
+    this.susTrack = this.add.rectangle(W / 2, 1132, 624, 12, 0xefe6d6).setStrokeStyle(2, 0x6a1818).setVisible(false)
+    this.susFill = this.add.rectangle(48, 1132, 8, 6, 0x6a1818).setOrigin(0, 0.5).setVisible(false)
+    this.breathLabel = inkText(this, 48, 1064, '', 18, { depth: 2002, color: '#3a2a22' }).setVisible(false)
+    this.susLabel = inkText(this, 48, 1108, '', 18, { depth: 2002, color: '#6a1818' }).setVisible(false)
+    this.jumpFlash = this.add.rectangle(W / 2, H / 2, W, H, 0xffffff, 1).setScrollFactor(0).setDepth(4500).setAlpha(0)
     this.comicRoot.add([
-      dim, this.panelImage, this.flash, this.vignette, this.capBack,
+      dim, this.panelImage, this.breathTiger, this.flash, this.vignette, this.capBack,
       this.capSpeaker, this.capBody, this.pageLabel,
+      this.breathLabel, this.breathTrack, this.breathFill, this.susLabel, this.susTrack, this.susFill,
       this.backBtn.rect, this.backBtn.text, this.zoomBtn.rect, this.zoomBtn.text, this.nextBtn.rect, this.nextBtn.text,
     ])
     this.setButton(this.backBtn, false)
@@ -456,7 +484,7 @@ export class PlayScene extends Phaser.Scene {
     const page = pages[this.comicPage]
     const key = `comic-${page.art}`
     const place = () => {
-      if (!this.sys.isActive() || !this.comicOpen) return
+      if (!this.comicOpen || this.sys.settings.status >= 8) return
       this.panelImage.setTexture(key)
       const fit = Math.min(660 / this.panelImage.width, 620 / this.panelImage.height)
       this.panelImage.setScale(fit)
@@ -467,11 +495,13 @@ export class PlayScene extends Phaser.Scene {
       this.flash.setPosition(this.panelImage.x, this.panelImage.y)
       this.vignette.setPosition(this.panelImage.x, this.panelImage.y)
       this.startKenBurns(fit)
-      if (opts.scare) this.playScare(this.comicBeat.id, page.art)
+      if (this.comicBeat.id === 'shot' && page.art === 'crouch') this.startBreath()
+      else if (opts.scare) this.playScare(this.comicBeat.id, page.art)
     }
+    const ready = this.textures.exists(key)
     if (!opts.refit && this.panelImage.texture?.key === key) {
       /* keep the plate and any ken burns already running */
-    } else if (this.textures.exists(key)) place()
+    } else if (ready) place()
     else {
       this.load.image(key, panelUrl(page.art))
       this.load.once(`filecomplete-image-${key}`, place)
@@ -492,6 +522,7 @@ export class PlayScene extends Phaser.Scene {
     this.backBtn.setLabel(UI.back[lang])
     this.zoomBtn.setLabel(this.zoomed ? UI.zoomOut[lang] : UI.zoomIn[lang])
     this.nextBtn.setLabel(this.comicPage === pages.length - 1 ? UI.onward[lang] : UI.next[lang])
+    if (this.breath) this.renderBreathPrompt()
   }
 
   startKenBurns(fit) {
@@ -516,20 +547,185 @@ export class PlayScene extends Phaser.Scene {
     this.vignette.setAlpha(Math.min(0.55, spec.flashAlpha + 0.12))
     this.tweens.add({ targets: this.flash, alpha: 0, duration: spec.duration, ease: 'Linear' })
     this.tweens.add({ targets: this.vignette, alpha: 0, duration: spec.duration + 180, ease: 'Sine.easeOut' })
-    if (this.state.haptics !== false && typeof navigator !== 'undefined' && navigator.vibrate) {
-      try { navigator.vibrate(spec.vibrate) } catch { /* optional */ }
-    }
+    this.buzz(spec.vibrate)
     this.audio.sting(spec.sting)
   }
 
+  startBreath() {
+    this.breath = createBreath(this.state.breathFails || 0)
+    this.holdingBreath = false
+    this.heldPointers?.clear()
+    this.sniff = 0
+    this.setButton(this.backBtn, false)
+    this.setButton(this.zoomBtn, false)
+    this.setButton(this.nextBtn, false)
+    this.kenBurns?.stop()
+    this.kenBurns = null
+    if (this.textures.exists('sp-tigerCrouch')) this.breathTiger.setTexture('sp-tigerCrouch')
+    fitFigure(this.breathTiger, 'tigerCrouch', 0.92)
+    this.breathTigerBase = this.breathTiger.scaleX
+    this.breathTiger.setPosition(W / 2, 720).setAngle(0).setVisible(true)
+    for (const item of [this.breathTrack, this.breathFill, this.susTrack, this.breathLabel, this.susLabel]) {
+      item.setVisible(true)
+    }
+    this.susFill.setVisible(false)
+    this.jumpFlash.setAlpha(0)
+    this.renderBreathPrompt()
+    this.syncBreathView()
+  }
+
+  renderBreathPrompt() {
+    const lang = this.state.lang
+    const other = lang === 'th' ? 'en' : 'th'
+    this.capSpeaker.setText(UI.holdTitle[lang])
+    this.capBody.setStyle({
+      fontFamily: 'Sarabun, sans-serif',
+      fontSize: '26px',
+      color: '#140e0a',
+      wordWrap: { width: 630, useAdvancedWrap: true },
+      lineSpacing: 6,
+    })
+    this.capBody.setText(`${UI.holdBreath[lang]}\n${UI.holdBreath[other]}`)
+    this.breathLabel.setText(UI.breath[lang])
+    this.susLabel.setText(UI.suspicion[lang])
+    this.pageLabel.setVisible(false)
+  }
+
+  syncBreathView() {
+    const round = this.breath
+    if (!round) return
+    const grow = 1 + Math.min(1, round.t / BREATH.winAt) * 0.22 + (this.sniff || 0)
+    this.breathFill.setSize(Math.max(4, 624 * Phaser.Math.Clamp(round.breath, 0, 1)), 10)
+    const suspicion = Phaser.Math.Clamp(round.suspicion, 0, 1)
+    this.susFill.setVisible(suspicion > 0.02)
+    this.susFill.setSize(Math.max(4, 624 * suspicion), 6)
+    if (this.breathTigerBase) this.breathTiger.setScale(this.breathTigerBase * grow)
+  }
+
+  onBreathEvents(events) {
+    for (const event of events) {
+      if (event.type === 'warn') this.warnBreath(event.index || 0)
+      else if (event.type === 'look') this.lookBreath()
+      else if (event.type === 'exhale') this.audio.breath()
+      else if (event.type === 'gasp') this.gaspBreath()
+      else if (event.type === 'fail') this.failBreath()
+      else if (event.type === 'win') this.winBreath()
+    }
+  }
+
+  warnBreath(index) {
+    this.sniff = 0.1
+    this.audio.sting('growl')
+    this.buzz([16])
+    const alpha = this.reducedMotion ? 0.16 : 0.62
+    this.vignette.setAlpha(alpha)
+    this.tweens.add({
+      targets: this.vignette,
+      alpha: 0,
+      duration: this.reducedMotion ? 180 : 900,
+      ease: 'Sine.easeOut',
+    })
+    if (!this.reducedMotion) {
+      const side = index % 2 === 0 ? 1 : -1
+      this.tweens.add({
+        targets: this.breathTiger,
+        angle: side * 34,
+        x: W / 2 + side * 36,
+        duration: 220,
+      })
+    }
+  }
+
+  lookBreath() {
+    if (this.reducedMotion) return
+    this.tweens.add({
+      targets: this.breathTiger,
+      angle: 0,
+      x: W / 2,
+      duration: 150,
+      hold: 280,
+      yoyo: true,
+    })
+  }
+
+  gaspBreath() {
+    this.audio.gasp()
+    this.buzz([36, 24, 36])
+    if (!this.reducedMotion) this.cameras.main.shake(180, 0.0036)
+  }
+
+  failBreath() {
+    const spec = presentScare(scareFor('shot', 'blackout'), { reducedMotion: this.reducedMotion })
+    this.jumpFlash.setFillStyle(spec.flash, 1)
+    this.jumpFlash.setAlpha(Math.min(0.92, spec.flashAlpha + 0.22))
+    this.tweens.add({
+      targets: this.jumpFlash,
+      alpha: 0,
+      delay: this.reducedMotion ? 0 : 140,
+      duration: spec.duration,
+      ease: 'Quad.easeOut',
+    })
+    if (spec.shake > 0.0008) this.cameras.main.shake(spec.duration, spec.shake)
+    this.buzz(spec.vibrate)
+    this.audio.sting(spec.sting)
+    this.state = { ...this.state, breathFails: (this.state.breathFails || 0) + 1 }
+    this.registry.set('state', this.state)
+    saveGame(localStorage, this.state)
+    this.holdingBreath = false
+    this.heldPointers?.clear()
+    this.time.delayedCall(spec.duration + 280, () => {
+      if (!this.sys.isActive() || !this.comicOpen) return
+      this.breath = createBreath(this.state.breathFails || 0)
+      this.sniff = 0
+      this.breathTiger.setAngle(0).setX(W / 2)
+      this.syncBreathView()
+    })
+  }
+
+  winBreath() {
+    if (!this.breath || this.breathWon) return
+    this.breathWon = true
+    this.audio.breath()
+    this.endBreath()
+    const page = this.comicBeat.pages.findIndex((item) => item.art === 'blackout')
+    this.comicPage = page < 0 ? this.comicPage + 1 : page
+    this.showComicNav()
+    this.renderComic({ scare: true })
+    this.breathWon = false
+  }
+
+  endBreath() {
+    this.breath = null
+    this.holdingBreath = false
+    this.heldPointers?.clear()
+    this.sniff = 0
+    this.breathTiger?.setVisible(false).setAngle(0)
+    for (const item of [this.breathTrack, this.breathFill, this.susTrack, this.susFill, this.breathLabel, this.susLabel]) {
+      item?.setVisible(false)
+    }
+  }
+
+  showComicNav() {
+    this.pageLabel.setVisible(true)
+    this.setButton(this.backBtn, true)
+    this.setButton(this.zoomBtn, true)
+    this.setButton(this.nextBtn, true)
+  }
+
+  buzz(pattern) {
+    if (this.state.haptics === false) return
+    if (typeof navigator === 'undefined' || !navigator.vibrate) return
+    try { navigator.vibrate(pattern) } catch { /* optional */ }
+  }
+
   comicBack() {
-    if (!this.comicOpen || this.comicPage === 0) return
+    if (this.breath || !this.comicOpen || this.comicPage === 0) return
     this.comicPage -= 1
     this.renderComic({ scare: true })
   }
 
   comicNext() {
-    if (!this.comicOpen) return
+    if (this.breath || !this.comicOpen) return
     if (this.confirmFrame === this.game.loop.frame) return
     this.confirmFrame = this.game.loop.frame
     const pages = this.comicBeat.pages
@@ -548,7 +744,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   toggleZoom() {
-    if (!this.comicOpen) return
+    if (this.breath || !this.comicOpen) return
     this.kenBurns?.stop()
     this.kenBurns = null
     this.zoomed = !this.zoomed
@@ -580,6 +776,7 @@ export class PlayScene extends Phaser.Scene {
 
   onWorld(pointer, over) {
     this.audio.unlock()
+    if (this.breath) return
     if (over?.length) return
     if (this.menuOpen || this.askOpen || this.comicOpen || this.pending) return
     if (pointer.y < 160 || pointer.y > 1190) return
@@ -770,6 +967,14 @@ export class PlayScene extends Phaser.Scene {
     this.playerLabel.setPosition(this.player.x, labelY)
     this.playerBack.setPosition(this.player.x, labelY)
     this.audio.pulse(this.time.now)
+    if (this.breath?.phase === 'play' && !this.menuOpen) {
+      const dt = Math.min(0.05, (_delta || 16) / 1000)
+      this.sniff = Math.max(0, (this.sniff || 0) - dt * 0.15)
+      const stepped = stepBreath(this.breath, dt, !!this.holdingBreath)
+      this.breath = stepped.state
+      this.onBreathEvents(stepped.events)
+      if (this.breath?.phase === 'play') this.syncBreathView()
+    }
     this.placeArrow()
     const wobble = this.haunted() && !this.reducedMotion ? Math.sin(this.time.now / 85) * 1.1 : 0
     if (this.body?.visible) this.body.y = this.bodyHome + wobble
@@ -815,6 +1020,7 @@ export class PlayScene extends Phaser.Scene {
   objectivePoint() {
     if (this.askOpen) return { x: 250, y: 760, kind: 'yes' }
     if (this.menuOpen) return { x: W / 2, y: 840, kind: 'close-menu' }
+    if (this.breath) return { x: W / 2, y: 640, kind: 'breath', phase: this.breath.phase }
     if (this.comicOpen) return { x: 570, y: 1210, kind: 'page', page: this.comicPage }
     if (this.pending) return { x: 530, y: 1224, kind: 'read' }
     if (this.arrow.visible) return { x: this.arrow.x, y: this.arrow.y, kind: 'arrow' }
@@ -843,6 +1049,18 @@ export class PlayScene extends Phaser.Scene {
         const state = scene.registry.get('state')
         if (state.done) return 'done'
         return BEATS[state.beat]?.id || 'done'
+      },
+      get breath() {
+        const round = scene.breath
+        if (!round) return null
+        return {
+          phase: round.phase,
+          t: round.t,
+          breath: round.breath,
+          suspicion: round.suspicion,
+          fails: round.fails,
+          holding: !!scene.holdingBreath,
+        }
       },
     }
   }

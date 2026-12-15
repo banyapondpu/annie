@@ -140,6 +140,15 @@ export function createAudio() {
       blip(140, 0.18, 'square', 0.08)
       blip(50, 0.4, 'sawtooth', 0.06)
     },
+    breath() {
+      noiseHit(0.28, 420, 0.045)
+      blip(160, 0.22, 'sine', 0.03)
+    },
+    gasp() {
+      noiseHit(0.34, 900, 0.09)
+      blip(280, 0.12, 'sawtooth', 0.05)
+      blip(140, 0.2, 'triangle', 0.04)
+    },
     sting(kind) {
       if (kind === 'clap') {
         blip(920, 0.09, 'sawtooth', 0.045)

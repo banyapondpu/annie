@@ -26,3 +26,5 @@ The ink plates are a few megabytes. A lantern screen, "กำลังจุด�
 ## Scares
 
 The clap, the tiger stepping out, the corpse pointing, the crouch under the hide, and the shot each shake the frame, flash the panel, pulse a vignette, and play a short synthesized sting. They get stronger in that order. Vibration follows the same beats when it is switched on.
+
+Under the hide, the crouch is a short touch game. The prompt is "แตะค้างไว้เพื่อกลั้นหายใจ" / "Hold to hold your breath". Hold anywhere on the screen and the ink breath bar drains. Lift your finger and it refills, with a breath sound. The tiger sniffs closer and turns its head two or three times. Each turn is warned about 0.6 seconds ahead by a growl, a vignette pulse, and a light buzz. Breathing while it looks, or gasping when the bar runs out, fills its suspicion. About twelve seconds of survival wins: you exhale, and the shot plays as before. Full suspicion is a jump-scare flash, then the same moment starts again. There is no game over. After two failures the head-turns slow by about 30%. Leaving and coming back starts that moment over, and remembers how many times you have failed.
