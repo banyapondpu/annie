@@ -1,0 +1,30 @@
+# ศพล่อเสือ
+
+A portrait horror comic. You walk Khun Niwat between places in a northern village, read the tale, and open the ink panels.
+
+The story is an original retelling of อาจารย์ยอด's "ศพล่อเสือ", and it stops before the forest-monk tale that follows it in the source video.
+
+```bash
+cd g03
+npm install
+npm test
+npm run dev
+```
+
+`npm run build` writes `dist/`. On Vercel, set the root directory to `g03`.
+
+## Language, sound, vibration
+
+TH/EN is on every screen and is remembered in `g03-sop-lor-suea`, along with your place in the story.
+
+Sound starts only after the first tap. Vibration is on by default and is stored separately as `g03-haptics` (`1` on, `0` off), next to the sound button. If the device asks for reduced motion, the shakes and flashes are much smaller. The words stay still enough to read.
+
+## Loading
+
+The ink plates are a few megabytes. A lantern screen, "กำลังจุดตะเกียง…" / "Lighting the lantern…", fills while they load, then fades into the title. You should not sit on a blank black page.
+
+## Scares
+
+The clap, the tiger stepping out, the corpse pointing, the crouch under the hide, and the shot each shake the frame, flash the panel, pulse a vignette, and play a short synthesized sting. They get stronger in that order. Vibration follows the same beats when it is switched on.
+
+Under the hide, the crouch is a short touch game. The prompt is "แตะค้างไว้เพื่อกลั้นหายใจ" / "Hold to hold your breath". Hold anywhere on the screen and the ink breath bar drains. Lift your finger and it refills, with a breath sound. The tiger sniffs closer and turns its head two or three times. Each turn is warned about 0.6 seconds ahead by a growl, a vignette pulse, and a light buzz. Breathing while it looks, or gasping when the bar runs out, fills its suspicion. About twelve seconds of survival wins: you exhale, and the shot plays as before. Full suspicion is a jump-scare flash, then the same moment starts again. There is no game over. After two failures the head-turns slow by about 30%. Leaving and coming back starts that moment over, and remembers how many times you have failed.
