@@ -24,16 +24,16 @@ export class TitleScene extends Phaser.Scene {
     this.registry.set('state', saved)
     this.state = saved
 
-    this.add.rectangle(W / 2, H / 2, W, H, 0xe6d3b0)
+    this.add.rectangle(W / 2, H / 2, W, H, 0x0a0a0a)
     const art = this.add.image(W / 2, 530, 'comic-title').setDepth(2)
     const fit = Math.min(640 / art.width, 480 / art.height)
     art.setScale(fit)
 
-    this.title = inkText(this, W / 2, 118, '', 64, { originX: 0.5, originY: 0, bold: true, depth: 5, align: 'center' })
-    this.sub = inkText(this, W / 2, 196, '', 28, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640 })
-    this.tag = inkText(this, W / 2, 250, '', 24, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640 })
-    this.creditTh = inkText(this, W / 2, 800, SOURCE_CREDIT.th, 22, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640 })
-    this.creditEn = inkText(this, W / 2, 842, SOURCE_CREDIT.en, 20, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640, color: '#3a2a22' })
+    this.title = inkText(this, W / 2, 118, '', 64, { originX: 0.5, originY: 0, bold: true, depth: 5, align: 'center', color: '#f3f3f0' })
+    this.sub = inkText(this, W / 2, 196, '', 28, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640, color: '#f3f3f0' })
+    this.tag = inkText(this, W / 2, 250, '', 24, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640, color: '#e0a045' })
+    this.creditTh = inkText(this, W / 2, 800, SOURCE_CREDIT.th, 22, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640, color: '#f3f3f0' })
+    this.creditEn = inkText(this, W / 2, 842, SOURCE_CREDIT.en, 20, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640, color: '#f3f3f0' })
 
     this.primary = paperButton(this, W / 2, 960, 460, 84, '', () => this.primaryAction(), 6)
     this.secondary = paperButton(this, W / 2, 1064, 460, 76, '', () => this.secondaryAction(), 6)
@@ -45,7 +45,7 @@ export class TitleScene extends Phaser.Scene {
     })
     this.refresh()
     this.publish()
-    this.cameras.main.fadeIn(420, 0x1a, 0x12, 0x0e)
+    this.cameras.main.fadeIn(420, 0x0a, 0x0a, 0x0a)
     this.input.on('pointerdown', () => this.audio.unlock())
   }
 

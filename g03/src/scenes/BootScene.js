@@ -12,24 +12,22 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     this.progress = 0
-    this.add.rectangle(W / 2, H / 2, W, H, 0x1a120e)
-    const glow = this.add.circle(W / 2, 470, 70, 0xc47a3a, 0.18)
-    this.tweens.add({ targets: glow, alpha: 0.38, scale: 1.08, duration: 900, yoyo: true, repeat: -1 })
+    this.add.rectangle(W / 2, H / 2, W, H, 0x0a0a0a)
     const lamp = this.add.graphics()
-    lamp.fillStyle(0xe6d3b0, 1)
-    lamp.fillRoundedRect(W / 2 - 28, 430, 56, 70, 8)
-    lamp.fillStyle(0xc47a3a, 1)
-    lamp.fillEllipse(W / 2, 418, 18, 26)
-    lamp.lineStyle(3, 0x140e0a, 1)
-    lamp.strokeRoundedRect(W / 2 - 28, 430, 56, 70, 8)
+    lamp.fillStyle(0xe0a045, 1)
+    lamp.fillTriangle(W / 2, 392, W / 2 - 16, 430, W / 2 + 16, 430)
+    lamp.fillStyle(0xf3f3f0, 1)
+    lamp.fillRect(W / 2 - 26, 430, 52, 68)
+    lamp.fillStyle(0x111111, 1)
+    lamp.fillRect(W / 2 - 18, 442, 36, 44)
     inkText(this, W / 2, 560, UI.loading.th, 40, {
-      originX: 0.5, originY: 0, color: '#e6d3b0', align: 'center', bold: true,
+      originX: 0.5, originY: 0, color: '#f3f3f0', align: 'center', bold: true,
     })
     inkText(this, W / 2, 620, UI.loading.en, 26, {
-      originX: 0.5, originY: 0, color: '#cbb892', align: 'center',
+      originX: 0.5, originY: 0, color: '#e0a045', align: 'center',
     })
-    this.add.rectangle(W / 2, 760, 480, 26, 0x2a221c).setStrokeStyle(3, 0xe6d3b0)
-    this.bar = this.add.rectangle(132, 760, 456, 16, 0xe6d3b0).setOrigin(0, 0.5).setScale(0.04, 1)
+    this.add.rectangle(W / 2, 760, 480, 18, 0x111111).setStrokeStyle(3, 0xf3f3f0)
+    this.bar = this.add.rectangle(132, 760, 456, 8, 0xe0a045).setOrigin(0, 0.5).setScale(0.04, 1)
     this.startedAt = this.time.now
     this.publish()
 
@@ -52,7 +50,7 @@ export class BootScene extends Phaser.Scene {
     this.publish()
     const wait = Math.max(0, HOLD_MS - (this.time.now - this.startedAt))
     this.time.delayedCall(wait, () => {
-      this.cameras.main.fadeOut(420, 0x1a, 0x12, 0x0e)
+      this.cameras.main.fadeOut(420, 0x0a, 0x0a, 0x0a)
       this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
         this.scene.start('title')
       })

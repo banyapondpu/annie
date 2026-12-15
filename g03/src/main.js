@@ -30,7 +30,7 @@ async function boot() {
     parent: 'game',
     width: 720,
     height: 1280,
-    backgroundColor: '#1a120e',
+    backgroundColor: '#0a0a0a',
     banner: false,
     disableContextMenu: true,
     scale: {

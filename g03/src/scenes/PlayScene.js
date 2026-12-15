@@ -237,7 +237,7 @@ export class PlayScene extends Phaser.Scene {
     this.hintText = inkText(this, W / 2, 1236, '', 24, {
       originX: 0.5, originY: 0.5, depth: 1801, align: 'center', wrap: 640,
     })
-    this.marker = this.add.circle(0, 0, 54, 0x8a3030, 0).setStrokeStyle(7, 0x8a3030).setDepth(3000).setVisible(false)
+    this.marker = this.add.circle(0, 0, 54, 0xb11212, 0).setStrokeStyle(7, 0xb11212).setDepth(3000).setVisible(false)
     this.tweens.add({ targets: this.marker, scale: 1.2, alpha: 0.35, yoyo: true, repeat: -1, duration: 680 })
     this.arrow = inkText(this, 660, 560, '▶', 54, {
       originX: 0.5, originY: 0.5, depth: 2550, bold: true, color: '#8a3030',
@@ -289,10 +289,10 @@ export class PlayScene extends Phaser.Scene {
     this.nextBtn = paperButton(this, 570, 1210, 220, 70, '', () => this.comicNext(), 2003)
     const tigerKey = this.textures.exists('sp-tigerCrouch') ? 'sp-tigerCrouch' : 'blank'
     this.breathTiger = this.add.image(W / 2, 720, tigerKey).setOrigin(0.5, 0.82).setVisible(false)
-    this.breathTrack = this.add.rectangle(W / 2, 1096, 624, 18, 0xefe6d6).setStrokeStyle(3, INK_N).setVisible(false)
+    this.breathTrack = this.add.rectangle(W / 2, 1096, 624, 18, 0xf3f3f0).setStrokeStyle(3, INK_N).setVisible(false)
     this.breathFill = this.add.rectangle(48, 1096, 624, 10, INK_N).setOrigin(0, 0.5).setVisible(false)
-    this.susTrack = this.add.rectangle(W / 2, 1132, 624, 12, 0xefe6d6).setStrokeStyle(2, 0x6a1818).setVisible(false)
-    this.susFill = this.add.rectangle(48, 1132, 8, 6, 0x6a1818).setOrigin(0, 0.5).setVisible(false)
+    this.susTrack = this.add.rectangle(W / 2, 1132, 624, 12, 0xf3f3f0).setStrokeStyle(2, 0xb11212).setVisible(false)
+    this.susFill = this.add.rectangle(48, 1132, 8, 6, 0xb11212).setOrigin(0, 0.5).setVisible(false)
     this.breathLabel = inkText(this, 48, 1064, '', 18, { depth: 2002, color: '#3a2a22' }).setVisible(false)
     this.susLabel = inkText(this, 48, 1108, '', 18, { depth: 2002, color: '#6a1818' }).setVisible(false)
     this.jumpFlash = this.add.rectangle(W / 2, H / 2, W, H, 0xffffff, 1).setScrollFactor(0).setDepth(4500).setAlpha(0)

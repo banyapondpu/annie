@@ -1,6 +1,6 @@
 # ศพล่อเสือ
 
-A portrait horror comic. You walk Khun Niwat between places in a northern village, read the tale, and open the ink panels.
+A portrait horror comic. You walk Khun Niwat between places in a northern village, read the tale, and open the flat black-and-white panels.
 
 The story is an original retelling of อาจารย์ยอด's "ศพล่อเสือ", and it stops before the forest-monk tale that follows it in the source video.
 

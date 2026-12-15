@@ -12,15 +12,15 @@ export class EndScene extends Phaser.Scene {
     this.audio = this.registry.get('audio') || createAudio()
     this.registry.set('audio', this.audio)
     this.state = this.registry.get('state')
-    this.add.rectangle(W / 2, H / 2, W, H, 0xe6d3b0)
+    this.add.rectangle(W / 2, H / 2, W, H, 0x0a0a0a)
     const art = this.add.image(W / 2, 400, 'comic-merit')
     art.setScale(Math.min(640 / art.width, 420 / art.height))
 
-    this.heading = inkText(this, W / 2, 130, '', 40, { originX: 0.5, bold: true, depth: 4, align: 'center' })
+    this.heading = inkText(this, W / 2, 130, '', 40, { originX: 0.5, bold: true, depth: 4, align: 'center', color: '#f3f3f0' })
     const moral = BEATS[BEATS.length - 1].pages[0].text
-    this.moral = inkText(this, 48, 640, '', 28, { depth: 4, wrap: 624, leading: 8 })
-    this.creditTh = inkText(this, W / 2, 900, SOURCE_CREDIT.th, 22, { originX: 0.5, depth: 4, align: 'center', wrap: 640 })
-    this.creditEn = inkText(this, W / 2, 948, SOURCE_CREDIT.en, 20, { originX: 0.5, depth: 4, align: 'center', wrap: 640, color: '#3a2a22' })
+    this.moral = inkText(this, 48, 640, '', 28, { depth: 4, wrap: 624, leading: 8, color: '#f3f3f0' })
+    this.creditTh = inkText(this, W / 2, 900, SOURCE_CREDIT.th, 22, { originX: 0.5, depth: 4, align: 'center', wrap: 640, color: '#f3f3f0' })
+    this.creditEn = inkText(this, W / 2, 948, SOURCE_CREDIT.en, 20, { originX: 0.5, depth: 4, align: 'center', wrap: 640, color: '#e0a045' })
     this.again = paperButton(this, W / 2, 1060, 460, 80, '', () => this.replay(), 6)
     this.home = paperButton(this, W / 2, 1160, 460, 72, '', () => this.scene.start('title'), 6)
     this.moralPair = moral

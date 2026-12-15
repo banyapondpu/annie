@@ -3,9 +3,9 @@ import { ACTORS, UI, t } from './logic.js'
 export const W = 720
 export const H = 1280
 export const GROUND = 1160
-export const INK = '#140e0a'
-export const PAPER = 0xe6d3b0
-export const INK_N = 0x140e0a
+export const INK = '#111111'
+export const PAPER = 0xf3f3f0
+export const INK_N = 0x111111
 
 export function inkText(scene, x, y, content, size, extra = {}) {
   const text = scene.add.text(x, y, content, {
@@ -71,11 +71,11 @@ export function addLangSound(scene, opts = {}) {
   function paint() {
     const lang = langOf()
     const current = state()
-    th.setFill(lang === 'th' ? 0xcbb892 : PAPER)
-    en.setFill(lang === 'en' ? 0xcbb892 : PAPER)
+    th.setFill(lang === 'th' ? 0xf0d7a2 : PAPER)
+    en.setFill(lang === 'en' ? 0xf0d7a2 : PAPER)
     sound.setLabel(current.mute ? UI.soundOff[lang] : UI.soundOn[lang])
     haptics.setLabel(current.haptics === false ? UI.hapticsOff[lang] : UI.hapticsOn[lang])
-    haptics.setFill(current.haptics === false ? PAPER : 0xcbb892)
+    haptics.setFill(current.haptics === false ? PAPER : 0xf0d7a2)
     menu?.setLabel(UI.menu[lang])
   }
 
