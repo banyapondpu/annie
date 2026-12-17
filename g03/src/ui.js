@@ -1,4 +1,6 @@
-import { ACTORS, UI, t } from './logic.js'
+import { ACTORS, TYPE_CPS, UI, graphemes, t, typeSlice } from './logic.js'
+
+export { TYPE_CPS, graphemes, typeSlice }
 
 export const W = 720
 export const H = 1280
@@ -89,4 +91,8 @@ export function speakerName(id, lang) {
 
 export function line(pair, lang) {
   return t(pair, lang)
+}
+
+export function typedInk(full, count) {
+  return typeSlice(full, count)
 }

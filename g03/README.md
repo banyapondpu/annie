@@ -23,6 +23,10 @@ Sound starts only after the first tap. Vibration is on by default and is stored 
 
 The ink plates are a few megabytes. A lantern screen, "กำลังจุดตะเกียง…" / "Lighting the lantern…", fills while they load, then fades into the title. You should not sit on a blank black page.
 
+## Reading feel
+
+Narration and dialogue type on at about forty characters a second. Thai vowel and tone marks stay on their consonant. The first tap finishes the line; the next tap turns the page. A soft paper tick marks the typing, and a small triangle blinks when the line is ready. A panel slams in under a quick ink wipe, then drifts a little while you read. The biggest scares add a few pixels of shake on top of the ones they already have. Speech sits in a flat black-on-white bubble with a tail aimed at the speaker. Lines from the corpse are blood red. If the device asks for reduced motion, the words appear at once and the panel only fades in.
+
 ## Scares
 
 The clap, the tiger stepping out, the corpse pointing, the crouch under the hide, and the shot each shake the frame, flash the panel, pulse a vignette, and play a short synthesized sting. They get stronger in that order. Vibration follows the same beats when it is switched on.

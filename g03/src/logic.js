@@ -875,6 +875,38 @@ export function t(value, lang) {
   return value[lang] || value.th || ''
 }
 
+export const TYPE_CPS = 40
+
+const THAI_MARK = /[\u0E31\u0E33-\u0E3A\u0E47-\u0E4E]/
+
+export function graphemes(text, Segmenter = typeof Intl !== 'undefined' ? Intl.Segmenter : null) {
+  const value = String(text ?? '')
+  if (!value) return []
+  if (typeof Segmenter === 'function') {
+    try {
+      const segmenter = new Segmenter('th', { granularity: 'grapheme' })
+      return Array.from(segmenter.segment(value), (part) => part.segment)
+    } catch {
+      /* fall through to the mark-joining split */
+    }
+  }
+  const parts = []
+  let cluster = ''
+  for (const char of value) {
+    if (cluster && THAI_MARK.test(char)) cluster += char
+    else {
+      if (cluster) parts.push(cluster)
+      cluster = char
+    }
+  }
+  if (cluster) parts.push(cluster)
+  return parts
+}
+
+export function typeSlice(text, count, Segmenter) {
+  return graphemes(text, Segmenter).slice(0, Math.max(0, count)).join('')
+}
+
 export function freshState(partial = {}) {
   return {
     beat: 0,

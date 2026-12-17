@@ -31,7 +31,10 @@ import {
   saveGame,
   scareFor,
   stepBreath,
+  TYPE_CPS,
+  graphemes,
   t,
+  typeSlice,
   validateStory,
 } from './logic.js'
 
@@ -218,6 +221,24 @@ test('breathing while the tiger looks fails, and two fails slow the next turns',
   const storage = memory()
   saveGame(storage, { ...freshState(), beat: 8, location: 'bait', breathFails: 2 })
   assert.equal(loadGame(storage).breathFails, 2)
+})
+
+test('the typewriter keeps Thai marks on their consonant', () => {
+  const sample = 'น้ำตาก็ไม่ใช่ผีสาง'
+  assert.equal(graphemes('น้ำ').join(''), 'น้ำ')
+  assert.equal(graphemes('น้ำ').length, 1)
+  assert.equal(typeSlice('น้ำตา', 1), 'น้ำ')
+  assert.equal(typeSlice('น้ำตา', 3), 'น้ำตา')
+  assert.equal(typeSlice('ก็ไม่ใช่ผี', 1), 'ก็')
+  const marks = /^[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]$/
+  for (const part of graphemes(sample)) {
+    assert.equal(part !== '\u0E32' && marks.test(part), false, part)
+  }
+  assert.deepEqual(graphemes(sample, null), graphemes(sample))
+  assert.equal(typeSlice('Hold your breath', 4), 'Hold')
+  assert.equal(typeSlice('Hold', 0), '')
+  assert.equal(typeSlice('Hold', 20), 'Hold')
+  assert.ok(TYPE_CPS >= 35 && TYPE_CPS <= 45)
 })
 
 test('mood and arrival side follow the story', () => {
