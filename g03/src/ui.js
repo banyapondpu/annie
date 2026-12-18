@@ -8,10 +8,11 @@ export const GROUND = 1160
 export const INK = '#111111'
 export const PAPER = 0xf3f3f0
 export const INK_N = 0x111111
+export const FONT = "'Noto Sans Thai', sans-serif"
 
 export function inkText(scene, x, y, content, size, extra = {}) {
   const text = scene.add.text(x, y, content, {
-    fontFamily: 'Sarabun, sans-serif',
+    fontFamily: FONT,
     fontSize: `${size}px`,
     color: extra.color || INK,
     fontStyle: extra.bold ? 'bold' : 'normal',

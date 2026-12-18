@@ -1,9 +1,6 @@
-import '@fontsource/sarabun/latin-400.css'
-import '@fontsource/sarabun/latin-700.css'
-import '@fontsource/sarabun/thai-400.css'
-import '@fontsource/sarabun/thai-700.css'
 import Phaser from 'phaser'
 import { BootScene } from './scenes/BootScene.js'
+import { CardsScene } from './scenes/CardsScene.js'
 import { EndScene } from './scenes/EndScene.js'
 import { GalleryScene } from './scenes/GalleryScene.js'
 import { PanelScene } from './scenes/PanelScene.js'
@@ -17,8 +14,9 @@ async function boot() {
   if (document.fonts?.load) {
     await Promise.race([
       Promise.all([
-        document.fonts.load('400 32px Sarabun'),
-        document.fonts.load('700 48px Sarabun'),
+        document.fonts.load('400 32px "Noto Sans Thai"'),
+        document.fonts.load('700 48px "Noto Sans Thai"'),
+        document.fonts.load('800 64px "Noto Sans Thai"'),
         document.fonts.ready,
       ]),
       new Promise((resolve) => setTimeout(resolve, 4000)),
@@ -42,7 +40,7 @@ async function boot() {
       width: 720,
       height: 1280,
     },
-    scene: preview ? [PanelScene] : [BootScene, TitleScene, PlayScene, EndScene, GalleryScene],
+    scene: preview ? [PanelScene] : [BootScene, TitleScene, CardsScene, PlayScene, EndScene, GalleryScene],
   })
 
   if (params.has('shot') || params.has('playtest')) window.__GAME = game
