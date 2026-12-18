@@ -44,7 +44,7 @@ import { FONT, GROUND, H, INK_N, PAPER, W, addLangSound, inkText, line, paperBut
 function figureHeight(id) {
   if (id === 'tigerDead') return 250
   if (id === 'tigerCrouch') return 440
-  if (id.startsWith('corpse')) return 600
+  if (id.startsWith('corpse')) return 560
   return 560
 }
 
