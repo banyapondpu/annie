@@ -9,7 +9,7 @@ import {
   jumpToChapterState,
   saveGame,
 } from '../logic.js'
-import { H, INK, INK_N, PAPER, W, addLangSound, inkText, paperButton } from '../ui.js'
+import { FONT, H, INK, INK_N, PAPER, W, addLangSound, inkText, paperButton } from '../ui.js'
 
 const HEADER = 184
 const TOP = 200
@@ -273,7 +273,7 @@ export class GalleryScene extends Phaser.Scene {
     const size = caption.length > 170 ? 22 : 24
     this.plateTitle.setText(lang === 'th' ? entry.titleTh : entry.titleEn)
     this.caption.setStyle({
-      fontFamily: 'Sarabun, sans-serif',
+      fontFamily: FONT,
       fontSize: `${size}px`,
       color: INK,
       wordWrap: { width: 630, useAdvancedWrap: true },

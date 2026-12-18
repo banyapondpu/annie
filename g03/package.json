@@ -11,7 +11,6 @@
     "test": "node --test src/logic.test.js src/line/liff.test.ts api/line-webhook.test.js"
   },
   "dependencies": {
-    "@fontsource/sarabun": "^5.2.11",
     "@line/liff": "^2.32.1",
     "phaser": "3.90.0"
   },

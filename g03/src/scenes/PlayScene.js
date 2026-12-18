@@ -36,9 +36,10 @@ import {
   stepBreath,
   t,
   walkBounds,
+  walkFrameIndex,
   worldWidth,
 } from '../logic.js'
-import { GROUND, H, INK_N, PAPER, W, addLangSound, inkText, line, paperButton, speakerName, typedInk } from '../ui.js'
+import { FONT, GROUND, H, INK_N, PAPER, W, addLangSound, inkText, line, paperButton, speakerName, typedInk } from '../ui.js'
 
 function figureHeight(id) {
   if (id === 'tigerDead') return 250
@@ -390,7 +391,7 @@ export class PlayScene extends Phaser.Scene {
     const text = line(this.speech.text, lang)
     const size = text.length > 170 ? 22 : text.length > 90 ? 24 : 28
     this.body.setStyle({
-      fontFamily: 'Sarabun, sans-serif',
+      fontFamily: FONT,
       fontSize: `${size}px`,
       color: '#140e0a',
       wordWrap: { width: 610, useAdvancedWrap: true },
@@ -589,7 +590,7 @@ export class PlayScene extends Phaser.Scene {
     const text = line(page.text, lang)
     const size = text.length > 180 ? 24 : 28
     this.capBody.setStyle({
-      fontFamily: 'Sarabun, sans-serif',
+      fontFamily: FONT,
       fontSize: `${size}px`,
       color: '#140e0a',
       wordWrap: { width: 630, useAdvancedWrap: true },
@@ -786,7 +787,7 @@ export class PlayScene extends Phaser.Scene {
     this.stopType()
     this.capSpeaker.setText(UI.holdTitle[lang])
     this.capBody.setStyle({
-      fontFamily: 'Sarabun, sans-serif',
+      fontFamily: FONT,
       fontSize: '26px',
       color: '#140e0a',
       wordWrap: { width: 630, useAdvancedWrap: true },
@@ -1045,12 +1046,25 @@ export class PlayScene extends Phaser.Scene {
     this.player.setFlipX(x < this.player.x)
   }
 
+  syncPose() {
+    const rifle = this.locationId === 'path' || this.locationId === 'bait'
+    const stem = rifle ? 'niwatRifle' : 'niwat'
+    const frame = this.walking ? walkFrameIndex(this.time.now - (this.walkStarted || 0)) : 'idle'
+    const key = frame === 'idle' ? `sp-${stem}` : `sp-${stem}-walk-${frame}`
+    if (!this.textures.exists(key) || this.player.texture.key === key) return
+    const flip = this.player.flipX
+    this.player.setTexture(key)
+    fitFigure(this.player, stem)
+    this.player.setFlipX(flip)
+  }
+
   walkTo(x, done) {
     const bounds = walkBounds(this.state)
     const dest = Phaser.Math.Clamp(x, bounds.min, bounds.max)
     const token = (this.walkToken = (this.walkToken || 0) + 1)
     if (this.walkTween) this.walkTween.stop()
     this.face(dest)
+    this.walkStarted = this.time.now
     if (Math.abs(dest - this.player.x) < 10) {
       this.walking = false
       done?.()
@@ -1196,7 +1210,8 @@ export class PlayScene extends Phaser.Scene {
     const goal = Phaser.Math.Clamp(this.player.x - W / 2, 0, max)
     this.cameras.main.scrollX += (goal - this.cameras.main.scrollX) * 0.16
     this.cameras.main.scrollY = 0
-    if (this.walking) this.player.y = GROUND + Math.sin(this.time.now / 70) * 5
+    this.player.y = GROUND
+    this.syncPose()
     const labelY = this.player.y - this.player.displayHeight - 36
     this.playerLabel.setPosition(this.player.x, labelY)
     this.playerBack.setPosition(this.player.x, labelY)

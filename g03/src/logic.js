@@ -16,6 +16,11 @@ export const UI = {
   subtitle: { th: 'ศพที่ล่อเสือ', en: 'The Corpse That Lured the Tiger' },
   tagline: { th: 'การ์ตูนผี  อ่าน  ดู  แล้วเดินไปคุย', en: 'A horror comic. Read, look, and walk over to talk.' },
   begin: { th: 'เริ่มเรื่อง', en: 'Begin the tale' },
+  play: { th: 'เล่นเกม', en: 'Play' },
+  cardsTitle: { th: 'เลือกเกม', en: 'Choose a game' },
+  soonTitle: { th: 'ติดตามตอนต่อไป', en: 'Stay tuned' },
+  soonStamp: { th: 'ตอนต่อไป · COMING SOON', en: 'NEXT · COMING SOON' },
+  soonHint: { th: 'เรื่องเล่าตอนต่อไปเร็วๆ นี้', en: 'Next story coming soon' },
   resume: { th: 'อ่านต่อ', en: 'Continue' },
   review: { th: 'เปิดหน้าจบ', en: 'Open the ending' },
   again: { th: 'เล่าใหม่', en: 'Tell it again' },
@@ -885,6 +890,19 @@ export function t(value, lang) {
 }
 
 export const TYPE_CPS = 40
+export const WALK_FRAME_COUNT = 4
+export const WALK_FRAME_MS = 140
+
+export function walkFrameIndex(elapsedMs, frameMs = WALK_FRAME_MS, count = WALK_FRAME_COUNT) {
+  const step = frameMs > 0 ? frameMs : WALK_FRAME_MS
+  const frames = count > 0 ? count : WALK_FRAME_COUNT
+  const elapsed = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0
+  return Math.floor(elapsed / step) % frames
+}
+
+export function faceLeft(fromX, toX) {
+  return toX < fromX
+}
 
 const THAI_MARK = /[\u0E31\u0E33-\u0E3A\u0E47-\u0E4E]/
 
@@ -1543,4 +1561,10 @@ export function loadGame(storage) {
 
 export function hasProgress(state) {
   return !!state && (state.done || state.beat > 0 || state.location !== 'entrance')
+}
+
+export function cardAction(state) {
+  if (!state || state.done) return 'end'
+  if (hasProgress(state)) return 'continue'
+  return 'start'
 }

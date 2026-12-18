@@ -44,7 +44,15 @@ export function panelUrl(id) {
 
 export const SPRITE_URLS = {
   niwat: new URL('./assets/sprites/niwat.webp', import.meta.url).href,
+  'niwat-walk-0': new URL('./assets/sprites/niwat-walk-0.webp', import.meta.url).href,
+  'niwat-walk-1': new URL('./assets/sprites/niwat-walk-1.webp', import.meta.url).href,
+  'niwat-walk-2': new URL('./assets/sprites/niwat-walk-2.webp', import.meta.url).href,
+  'niwat-walk-3': new URL('./assets/sprites/niwat-walk-3.webp', import.meta.url).href,
   niwatRifle: new URL('./assets/sprites/niwatRifle.webp', import.meta.url).href,
+  'niwatRifle-walk-0': new URL('./assets/sprites/niwatRifle-walk-0.webp', import.meta.url).href,
+  'niwatRifle-walk-1': new URL('./assets/sprites/niwatRifle-walk-1.webp', import.meta.url).href,
+  'niwatRifle-walk-2': new URL('./assets/sprites/niwatRifle-walk-2.webp', import.meta.url).href,
+  'niwatRifle-walk-3': new URL('./assets/sprites/niwatRifle-walk-3.webp', import.meta.url).href,
   boss: new URL('./assets/sprites/boss.webp', import.meta.url).href,
   headman: new URL('./assets/sprites/headman.webp', import.meta.url).href,
   hunter: new URL('./assets/sprites/hunter.webp', import.meta.url).href,

@@ -83,8 +83,7 @@ export class TitleScene extends Phaser.Scene {
     const progress = hasProgress(this.state)
     const showAgain = this.state.done || progress
     if (this.state.done) this.primary.setLabel(UI.review[lang])
-    else if (progress) this.primary.setLabel(UI.resume[lang])
-    else this.primary.setLabel(UI.begin[lang])
+    else this.primary.setLabel(UI.play[lang])
     this.setExtra(this.secondary, showAgain)
     if (showAgain) this.secondary.setLabel(UI.again[lang])
     const archive = archiveReady(this.state)
@@ -164,7 +163,7 @@ export class TitleScene extends Phaser.Scene {
     this.audio.setMuted(this.state.mute)
     this.audio.setMood('dusk')
     if (this.state.done) this.scene.start('end')
-    else this.scene.start('play')
+    else this.scene.start('cards')
   }
 
   secondaryAction() {
@@ -174,7 +173,7 @@ export class TitleScene extends Phaser.Scene {
     this.registry.set('state', next)
     saveGame(localStorage, next)
     this.audio.setMuted(next.mute)
-    this.scene.start('play')
+    this.scene.start('cards')
   }
 
   objectivePoint() {

@@ -40,7 +40,12 @@ import {
   scareFor,
   stepBreath,
   TYPE_CPS,
+  WALK_FRAME_COUNT,
+  WALK_FRAME_MS,
+  cardAction,
+  faceLeft,
   graphemes,
+  walkFrameIndex,
   t,
   typeSlice,
   validateStory,
@@ -402,6 +407,32 @@ test('gallery captions are the story text, and locks follow what was seen', () =
   assert.equal(list.find((item) => item.id === 'tiger').unlocked, false)
   assert.equal(list[0].titleTh, CHAPTERS.dusk.th)
   assert.deepEqual(validateStory(), [])
+})
+
+test('the walk cycle has four frames and faces the way he moves', () => {
+  assert.equal(WALK_FRAME_COUNT, 4)
+  assert.equal(walkFrameIndex(0), 0)
+  assert.equal(walkFrameIndex(WALK_FRAME_MS - 1), 0)
+  assert.equal(walkFrameIndex(WALK_FRAME_MS), 1)
+  assert.equal(walkFrameIndex(WALK_FRAME_MS * 2), 2)
+  assert.equal(walkFrameIndex(WALK_FRAME_MS * 3), 3)
+  assert.equal(walkFrameIndex(WALK_FRAME_MS * 4), 0)
+  assert.equal(walkFrameIndex(-20), 0)
+  const seen = new Set([0, 1, 2, 3].map((step) => walkFrameIndex(step * WALK_FRAME_MS)))
+  assert.equal(seen.size, 4)
+  assert.equal(faceLeft(400, 120), true)
+  assert.equal(faceLeft(120, 400), false)
+  assert.equal(faceLeft(200, 200), false)
+  for (const name of ['niwat-walk-0', 'niwat-walk-1', 'niwat-walk-2', 'niwat-walk-3', 'niwatRifle-walk-0', 'niwatRifle-walk-1', 'niwatRifle-walk-2', 'niwatRifle-walk-3']) {
+    assert.equal(existsSync(fileURLToPath(new URL(`./assets/sprites/${name}.webp`, import.meta.url))), true, name)
+  }
+})
+
+test('the story card starts, continues, or stays on the ending', () => {
+  assert.equal(cardAction(freshState()), 'start')
+  assert.equal(cardAction({ ...freshState(), beat: 4, location: 'house' }), 'continue')
+  assert.equal(cardAction({ ...freshState(), done: true, beat: BEATS.length, location: 'porch' }), 'end')
+  assert.equal(cardAction(null), 'end')
 })
 
 test('mood and arrival side follow the story', () => {
