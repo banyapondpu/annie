@@ -140,6 +140,10 @@ export function createAudio() {
       blip(140, 0.18, 'square', 0.08)
       blip(50, 0.4, 'sawtooth', 0.06)
     },
+    paper() {
+      noiseHit(0.018, 3200, 0.012)
+      blip(2100, 0.012, 'triangle', 0.012)
+    },
     breath() {
       noiseHit(0.28, 420, 0.045)
       blip(160, 0.22, 'sine', 0.03)

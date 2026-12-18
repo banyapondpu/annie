@@ -16,8 +16,13 @@ import {
   BREATH,
   confirm,
   corpsePose,
+  TYPE_CPS,
   createBreath,
   freshState,
+  graphemes,
+  recordReachedChapter,
+  recordSeenPanel,
+  restartState,
   hintText,
   isVisible,
   layoutKey,
@@ -33,7 +38,7 @@ import {
   walkBounds,
   worldWidth,
 } from '../logic.js'
-import { GROUND, H, INK_N, PAPER, W, addLangSound, inkText, line, paperButton, speakerName } from '../ui.js'
+import { GROUND, H, INK_N, PAPER, W, addLangSound, inkText, line, paperButton, speakerName, typedInk } from '../ui.js'
 
 function figureHeight(id) {
   if (id === 'tigerDead') return 250
@@ -111,6 +116,7 @@ export class PlayScene extends Phaser.Scene {
     this.input.on('pointerup', release)
     this.input.on('pointerupoutside', release)
     this.input.on('pointermove', (pointer) => this.onDrag(pointer))
+    this.noteArchive()
     this.publish()
     if (this.state.spawnFrom) {
       this.state = { ...this.state, spawnFrom: undefined }
@@ -237,7 +243,7 @@ export class PlayScene extends Phaser.Scene {
     this.hintText = inkText(this, W / 2, 1236, '', 24, {
       originX: 0.5, originY: 0.5, depth: 1801, align: 'center', wrap: 640,
     })
-    this.marker = this.add.circle(0, 0, 54, 0x8a3030, 0).setStrokeStyle(7, 0x8a3030).setDepth(3000).setVisible(false)
+    this.marker = this.add.circle(0, 0, 54, 0xb11212, 0).setStrokeStyle(7, 0xb11212).setDepth(3000).setVisible(false)
     this.tweens.add({ targets: this.marker, scale: 1.2, alpha: 0.35, yoyo: true, repeat: -1, duration: 680 })
     this.arrow = inkText(this, 660, 560, '▶', 54, {
       originX: 0.5, originY: 0.5, depth: 2550, bold: true, color: '#8a3030',
@@ -257,8 +263,11 @@ export class PlayScene extends Phaser.Scene {
       .setInteractive()
     this.box.on('pointerdown', () => this.confirmSpeech())
     this.box.disableInteractive()
+    this.tail = this.add.graphics().setScrollFactor(0).setDepth(1899).setVisible(false)
     this.speaker = inkText(this, 40, 996, '', 26, { depth: 1902, bold: true })
     this.body = inkText(this, 40, 1036, '', 24, { depth: 1902, wrap: 640, leading: 4 })
+    this.cue = inkText(this, 640, 1248, '▼', 28, { originX: 0.5, originY: 0.5, depth: 2104, bold: true })
+    this.cue.setVisible(false)
     this.cont = paperButton(this, 530, 1224, 280, 64, '', () => this.confirmSpeech(), 1903)
     this.speaker.setVisible(false)
     this.body.setVisible(false)
@@ -279,6 +288,9 @@ export class PlayScene extends Phaser.Scene {
     this.flash = this.add.rectangle(W / 2, 470, 680, 660, 0xffffff, 1).setAlpha(0).setScrollFactor(0)
     this.vignette = this.add.rectangle(W / 2, 470, 680, 660, 0x000000, 0.55).setAlpha(0).setScrollFactor(0)
     this.capBack = this.add.rectangle(W / 2, 980, W - 28, 300, PAPER).setStrokeStyle(4, INK_N).setScrollFactor(0)
+    this.capBack.setInteractive()
+    this.capBack.on('pointerdown', () => this.comicNext())
+    this.inkWipe = this.add.rectangle(W / 2, 470, 680, 660, 0xf3f3f0, 1).setOrigin(0, 0.5).setVisible(false)
     this.capSpeaker = inkText(this, 48, 860, '', 26, { depth: 2002, bold: true })
     this.capBody = inkText(this, 48, 908, '', 28, { depth: 2002, wrap: 630, leading: 6 })
     this.pageLabel = inkText(this, 660, 848, '', 20, {
@@ -289,15 +301,15 @@ export class PlayScene extends Phaser.Scene {
     this.nextBtn = paperButton(this, 570, 1210, 220, 70, '', () => this.comicNext(), 2003)
     const tigerKey = this.textures.exists('sp-tigerCrouch') ? 'sp-tigerCrouch' : 'blank'
     this.breathTiger = this.add.image(W / 2, 720, tigerKey).setOrigin(0.5, 0.82).setVisible(false)
-    this.breathTrack = this.add.rectangle(W / 2, 1096, 624, 18, 0xefe6d6).setStrokeStyle(3, INK_N).setVisible(false)
+    this.breathTrack = this.add.rectangle(W / 2, 1096, 624, 18, 0xf3f3f0).setStrokeStyle(3, INK_N).setVisible(false)
     this.breathFill = this.add.rectangle(48, 1096, 624, 10, INK_N).setOrigin(0, 0.5).setVisible(false)
-    this.susTrack = this.add.rectangle(W / 2, 1132, 624, 12, 0xefe6d6).setStrokeStyle(2, 0x6a1818).setVisible(false)
-    this.susFill = this.add.rectangle(48, 1132, 8, 6, 0x6a1818).setOrigin(0, 0.5).setVisible(false)
+    this.susTrack = this.add.rectangle(W / 2, 1132, 624, 12, 0xf3f3f0).setStrokeStyle(2, 0xb11212).setVisible(false)
+    this.susFill = this.add.rectangle(48, 1132, 8, 6, 0xb11212).setOrigin(0, 0.5).setVisible(false)
     this.breathLabel = inkText(this, 48, 1064, '', 18, { depth: 2002, color: '#3a2a22' }).setVisible(false)
     this.susLabel = inkText(this, 48, 1108, '', 18, { depth: 2002, color: '#6a1818' }).setVisible(false)
     this.jumpFlash = this.add.rectangle(W / 2, H / 2, W, H, 0xffffff, 1).setScrollFactor(0).setDepth(4500).setAlpha(0)
     this.comicRoot.add([
-      dim, this.panelImage, this.breathTiger, this.flash, this.vignette, this.capBack,
+      dim, this.panelImage, this.inkWipe, this.breathTiger, this.flash, this.vignette, this.capBack,
       this.capSpeaker, this.capBody, this.pageLabel,
       this.breathLabel, this.breathTrack, this.breathFill, this.susLabel, this.susTrack, this.susFill,
       this.backBtn.rect, this.backBtn.text, this.zoomBtn.rect, this.zoomBtn.text, this.nextBtn.rect, this.nextBtn.text,
@@ -319,12 +331,23 @@ export class PlayScene extends Phaser.Scene {
     this.menuLayer = this.add.container(0, 0).setDepth(3000).setScrollFactor(0).setVisible(false)
     const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x100e0c, 0.55).setScrollFactor(0)
     this.menuDim = dim
-    const card = this.add.rectangle(W / 2, 700, 560, 460, PAPER).setStrokeStyle(5, INK_N).setScrollFactor(0)
-    this.menuTitle = inkText(this, W / 2, 520, '', 36, { originX: 0.5, depth: 3002, bold: true, align: 'center' })
-    this.menuRestart = paperButton(this, W / 2, 640, 400, 76, '', () => this.openAsk(), 3002)
-    this.menuTitleBtn = paperButton(this, W / 2, 740, 400, 76, '', () => this.scene.start('title'), 3002)
-    this.menuClose = paperButton(this, W / 2, 840, 400, 76, '', () => this.closeMenu(), 3002)
-    this.menuLayer.add([dim, card, this.menuTitle, this.menuRestart.rect, this.menuRestart.text, this.menuTitleBtn.rect, this.menuTitleBtn.text, this.menuClose.rect, this.menuClose.text])
+    const card = this.add.rectangle(W / 2, 730, 560, 640, PAPER).setStrokeStyle(5, INK_N).setScrollFactor(0)
+    this.menuTitle = inkText(this, W / 2, 460, '', 36, { originX: 0.5, depth: 3002, bold: true, align: 'center' })
+    this.menuChapters = paperButton(this, W / 2, 560, 400, 68, '', () => this.openArchive('chapters'), 3002)
+    this.menuGallery = paperButton(this, W / 2, 644, 400, 68, '', () => this.openArchive('gallery'), 3002)
+    this.menuRestart = paperButton(this, W / 2, 728, 400, 68, '', () => this.openAsk(), 3002)
+    this.menuTitleBtn = paperButton(this, W / 2, 812, 400, 68, '', () => this.scene.start('title'), 3002)
+    this.menuClose = paperButton(this, W / 2, 896, 400, 68, '', () => this.closeMenu(), 3002)
+    this.menuLayer.add([
+      dim, card, this.menuTitle,
+      this.menuChapters.rect, this.menuChapters.text,
+      this.menuGallery.rect, this.menuGallery.text,
+      this.menuRestart.rect, this.menuRestart.text,
+      this.menuTitleBtn.rect, this.menuTitleBtn.text,
+      this.menuClose.rect, this.menuClose.text,
+    ])
+    this.setButton(this.menuChapters, false)
+    this.setButton(this.menuGallery, false)
     this.setButton(this.menuRestart, false)
     this.setButton(this.menuTitleBtn, false)
     this.setButton(this.menuClose, false)
@@ -373,8 +396,49 @@ export class PlayScene extends Phaser.Scene {
       wordWrap: { width: 610, useAdvancedWrap: true },
       lineSpacing: 6,
     })
-    this.body.setText(text)
+    this.paintBubble(!!this.speech.ghost)
+    this.placeTail()
+    this.startType(this.body, text)
     this.cont.setLabel(UI.tapContinue[lang])
+  }
+
+  paintBubble(ghost) {
+    this.box.setFillStyle(ghost ? 0xb11212 : PAPER)
+    this.box.setStrokeStyle(5, ghost ? 0x6e1010 : INK_N)
+    const ink = ghost ? '#f3f3f0' : '#111111'
+    this.speaker.setColor(ink)
+    this.body.setColor(ink)
+    this.cue.setColor(ink)
+    this.ghostBubble = ghost
+  }
+
+  placeTail() {
+    if (!this.speech || !this.box.visible) {
+      this.tail.setVisible(false)
+      return
+    }
+    const aim = this.speech.aim
+    let worldX = this.player?.x ?? W / 2
+    if (aim?.image) worldX = aim.image.x
+    else if (aim?.x) worldX = aim.x
+    else if (this.speech.speaker && this.speech.speaker !== 'narrator' && this.speech.speaker !== 'niwat') {
+      const actor = this.actors.find((item) => item.spot.actor === this.speech.speaker && item.image)
+      if (actor) worldX = actor.image.x
+    }
+    const x = Phaser.Math.Clamp(worldX - this.cameras.main.scrollX, 72, W - 72)
+    const top = 974
+    const fill = this.ghostBubble ? 0xb11212 : PAPER
+    const stroke = this.ghostBubble ? 0x6e1010 : INK_N
+    this.tail.clear()
+    this.tail.fillStyle(fill, 1)
+    this.tail.fillTriangle(x - 22, top + 6, x + 22, top + 6, x, top - 46)
+    this.tail.lineStyle(5, stroke, 1)
+    this.tail.beginPath()
+    this.tail.moveTo(x - 22, top + 2)
+    this.tail.lineTo(x, top - 46)
+    this.tail.lineTo(x + 22, top + 2)
+    this.tail.strokePath()
+    this.tail.setVisible(true)
   }
 
   openSpeech(beat, action) {
@@ -387,7 +451,12 @@ export class PlayScene extends Phaser.Scene {
 
   openIdle(spot) {
     const text = spot.idle || UI.walkHint
-    this.speech = { speaker: spot.actor || 'narrator', text }
+    this.speech = {
+      speaker: spot.actor || (spot.sprite === 'corpse' ? 'corpse' : 'narrator'),
+      text,
+      ghost: spot.sprite === 'corpse',
+      aim: spot,
+    }
     this.pending = { type: 'idle' }
     this.showSpeech()
     this.renderSpeech()
@@ -404,7 +473,9 @@ export class PlayScene extends Phaser.Scene {
 
   closeSpeech() {
     this.speech = null
+    this.stopType()
     this.box.setVisible(false).disableInteractive()
+    this.tail.setVisible(false)
     this.speaker.setVisible(false)
     this.body.setVisible(false)
     this.setButton(this.cont, false)
@@ -416,6 +487,10 @@ export class PlayScene extends Phaser.Scene {
     if (!this.pending || this.comicOpen || this.menuOpen || this.askOpen) return
     if (this.confirmFrame === this.game.loop.frame) return
     this.confirmFrame = this.game.loop.frame
+    if (this.typeTarget && !this.typeDone) {
+      this.finishType()
+      return
+    }
     if (this.pending.type === 'idle') {
       this.pending = null
       this.closeSpeech()
@@ -455,6 +530,7 @@ export class PlayScene extends Phaser.Scene {
     if (step.type === 'read' && step.beat.kind === 'comic') this.openComic(step.beat, { type: 'read' })
     else if (step.type === 'read') this.openSpeech(step.beat, { type: 'read' })
     else this.refreshMarker()
+    this.noteArchive()
     this.publish()
   }
 
@@ -494,7 +570,9 @@ export class PlayScene extends Phaser.Scene {
       this.zoomed = false
       this.flash.setPosition(this.panelImage.x, this.panelImage.y)
       this.vignette.setPosition(this.panelImage.x, this.panelImage.y)
-      this.startKenBurns(fit)
+      this.panelHomeX = this.panelImage.x
+      this.panelHomeY = this.panelImage.y
+      this.enterPanel(fit, page.art)
       if (this.comicBeat.id === 'shot' && page.art === 'crouch') this.startBreath()
       else if (opts.scare) this.playScare(this.comicBeat.id, page.art)
     }
@@ -517,7 +595,9 @@ export class PlayScene extends Phaser.Scene {
       wordWrap: { width: 630, useAdvancedWrap: true },
       lineSpacing: 5,
     })
-    this.capBody.setText(text)
+    if (this.breath) this.stopType()
+    else this.startType(this.capBody, text)
+    this.noteArchive(page.art)
     this.pageLabel.setText(`${UI.page[lang]} ${this.comicPage + 1} / ${pages.length}`)
     this.backBtn.setLabel(UI.back[lang])
     this.zoomBtn.setLabel(this.zoomed ? UI.zoomOut[lang] : UI.zoomIn[lang])
@@ -525,17 +605,143 @@ export class PlayScene extends Phaser.Scene {
     if (this.breath) this.renderBreathPrompt()
   }
 
+  enterPanel(fit, art) {
+    this.kenBurns?.stop()
+    this.kenBurns = null
+    this.panelSlam?.stop()
+    this.inkWipeTween?.stop()
+    const spec = scareFor(this.comicBeat.id, art)
+    const big = !!spec && spec.level >= 4
+    if (this.reducedMotion) {
+      this.panelSlamming = false
+      this.panelImage.setScale(fit).setAlpha(0)
+      this.inkWipe.setVisible(false)
+      this.tweens.add({ targets: this.panelImage, alpha: 1, duration: 200 })
+      return
+    }
+    this.panelImage.setAlpha(1).setScale(fit * 1.08)
+    this.panelSlamming = true
+    this.panelSlam = this.tweens.add({
+      targets: this.panelImage,
+      scaleX: fit,
+      scaleY: fit,
+      duration: 180,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        this.panelSlamming = false
+        this.startKenBurns(fit)
+      },
+    })
+    this.inkWipe.setVisible(true)
+    this.inkWipe.setFillStyle(big ? 0x111111 : 0xf3f3f0, 1)
+    this.inkWipe.setPosition(this.panelImage.x - 340, this.panelImage.y)
+    this.inkWipe.setSize(680, 660)
+    this.inkWipe.setScale(1, 1)
+    this.inkWipe.setAlpha(1)
+    this.inkWipeTween = this.tweens.add({
+      targets: this.inkWipe,
+      scaleX: 0,
+      duration: 190,
+      ease: 'Cubic.easeIn',
+      onComplete: () => this.inkWipe.setVisible(false),
+    })
+    if (big) this.cameras.main.shake(140, 0.004)
+  }
+
   startKenBurns(fit) {
     this.kenBurns?.stop()
     this.kenBurns = null
-    if (this.reducedMotion || !fit) return
+    if (this.reducedMotion || !fit || this.breath) return
+    const x = this.panelHomeX ?? this.panelImage.x
+    const y = this.panelHomeY ?? this.panelImage.y
+    this.panelImage.setPosition(x, y)
     this.kenBurns = this.tweens.add({
       targets: this.panelImage,
-      scaleX: fit * 1.055,
-      scaleY: fit * 1.055,
-      duration: 9000,
-      ease: 'Sine.easeOut',
+      scaleX: fit * 1.03,
+      scaleY: fit * 1.03,
+      x: x + 12,
+      y: y - 8,
+      duration: 6000,
+      ease: 'Sine.easeInOut',
     })
+  }
+
+  startType(target, full) {
+    this.typeTarget = target
+    this.typeFull = full
+    this.typeParts = graphemes(full)
+    this.typeIndex = 0
+    this.typeCarry = 0
+    this.typeTickAt = 0
+    this.hideCue()
+    if (this.reducedMotion || this.typeParts.length === 0) {
+      target.setText(full)
+      this.typeIndex = this.typeParts.length
+      this.typeDone = true
+      this.showCue()
+      return
+    }
+    this.typeDone = false
+    target.setText('')
+  }
+
+  stepType(delta) {
+    if (!this.typeTarget || this.typeDone || this.breath) return
+    const dt = Math.min(0.05, (delta || 16) / 1000)
+    this.typeCarry += dt * TYPE_CPS
+    const step = Math.floor(this.typeCarry)
+    if (step < 1) return
+    this.typeCarry -= step
+    const next = Math.min(this.typeParts.length, this.typeIndex + step)
+    if (next === this.typeIndex) return
+    const crossed = Math.floor(next / 4) - Math.floor(this.typeIndex / 4)
+    this.typeIndex = next
+    this.typeTarget.setText(typedInk(this.typeFull, next))
+    if (crossed > 0) this.audio.paper()
+    if (this.typeIndex >= this.typeParts.length) {
+      this.typeDone = true
+      this.showCue()
+    }
+  }
+
+  finishType() {
+    if (!this.typeTarget) return
+    this.typeIndex = this.typeParts.length
+    this.typeCarry = 0
+    this.typeTarget.setText(this.typeFull)
+    this.typeDone = true
+    this.showCue()
+  }
+
+  stopType() {
+    this.typeTarget = null
+    this.typeDone = true
+    this.typeParts = []
+    this.hideCue()
+  }
+
+  showCue() {
+    if (!this.cue || this.breath) return
+    const comic = this.comicOpen
+    this.cue.setPosition(comic ? 630 : 330, comic ? 1104 : 1236)
+    this.cue.setVisible(true)
+    this.cue.setAlpha(1)
+    this.cueTween?.stop()
+    this.cueTween = null
+    if (this.reducedMotion) return
+    this.cueTween = this.tweens.add({
+      targets: this.cue,
+      alpha: 0.2,
+      duration: 420,
+      yoyo: true,
+      repeat: -1,
+    })
+  }
+
+  hideCue() {
+    this.cueTween?.stop()
+    this.cueTween = null
+    this.cue?.setVisible(false)
   }
 
   playScare(beatId, art) {
@@ -577,6 +783,7 @@ export class PlayScene extends Phaser.Scene {
   renderBreathPrompt() {
     const lang = this.state.lang
     const other = lang === 'th' ? 'en' : 'th'
+    this.stopType()
     this.capSpeaker.setText(UI.holdTitle[lang])
     this.capBody.setStyle({
       fontFamily: 'Sarabun, sans-serif',
@@ -728,6 +935,10 @@ export class PlayScene extends Phaser.Scene {
     if (this.breath || !this.comicOpen) return
     if (this.confirmFrame === this.game.loop.frame) return
     this.confirmFrame = this.game.loop.frame
+    if (this.typeTarget && !this.typeDone) {
+      this.finishType()
+      return
+    }
     const pages = this.comicBeat.pages
     if (this.comicPage < pages.length - 1) {
       this.comicPage += 1
@@ -900,10 +1111,29 @@ export class PlayScene extends Phaser.Scene {
     this.chrome.paint()
   }
 
+  noteArchive(panelId) {
+    let next = this.state
+    const chapter = BEATS[next.beat]?.chapter
+    if (chapter) next = recordReachedChapter(next, chapter)
+    if (panelId) next = recordSeenPanel(next, panelId)
+    if (next === this.state) return
+    this.state = next
+    this.registry.set('state', this.state)
+    saveGame(localStorage, this.state)
+  }
+
+  openArchive(mode) {
+    this.audio.unlock()
+    saveGame(localStorage, this.state)
+    this.scene.start('gallery', { mode, from: 'play' })
+  }
+
   openMenu() {
     this.menuOpen = true
     this.menuLayer.setVisible(true)
     this.menuDim.setInteractive()
+    this.setButton(this.menuChapters, true)
+    this.setButton(this.menuGallery, true)
     this.setButton(this.menuRestart, true)
     this.setButton(this.menuTitleBtn, true)
     this.setButton(this.menuClose, true)
@@ -914,6 +1144,8 @@ export class PlayScene extends Phaser.Scene {
     this.menuOpen = false
     this.menuLayer.setVisible(false)
     this.menuDim.disableInteractive()
+    this.setButton(this.menuChapters, false)
+    this.setButton(this.menuGallery, false)
     this.setButton(this.menuRestart, false)
     this.setButton(this.menuTitleBtn, false)
     this.setButton(this.menuClose, false)
@@ -922,6 +1154,8 @@ export class PlayScene extends Phaser.Scene {
   paintMenu() {
     const lang = this.state.lang
     this.menuTitle.setText(UI.menu[lang])
+    this.menuChapters.setLabel(UI.chapters[lang])
+    this.menuGallery.setLabel(UI.gallery[lang])
     this.menuRestart.setLabel(UI.again[lang])
     this.menuTitleBtn.setLabel(UI.toTitle[lang])
     this.menuClose.setLabel(UI.close[lang])
@@ -950,7 +1184,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   doRestart() {
-    const next = freshState({ lang: this.state.lang, mute: this.state.mute, haptics: this.state.haptics })
+    const next = restartState(this.state)
     this.registry.set('state', next)
     saveGame(localStorage, next)
     this.scene.restart()
@@ -967,6 +1201,8 @@ export class PlayScene extends Phaser.Scene {
     this.playerLabel.setPosition(this.player.x, labelY)
     this.playerBack.setPosition(this.player.x, labelY)
     this.audio.pulse(this.time.now)
+    this.stepType(_delta)
+    this.placeTail()
     if (this.breath?.phase === 'play' && !this.menuOpen) {
       const dt = Math.min(0.05, (_delta || 16) / 1000)
       this.sniff = Math.max(0, (this.sniff || 0) - dt * 0.15)
@@ -1019,7 +1255,7 @@ export class PlayScene extends Phaser.Scene {
 
   objectivePoint() {
     if (this.askOpen) return { x: 250, y: 760, kind: 'yes' }
-    if (this.menuOpen) return { x: W / 2, y: 840, kind: 'close-menu' }
+    if (this.menuOpen) return { x: W / 2, y: 896, kind: 'close-menu' }
     if (this.breath) return { x: W / 2, y: 640, kind: 'breath', phase: this.breath.phase }
     if (this.comicOpen) return { x: 570, y: 1210, kind: 'page', page: this.comicPage }
     if (this.pending) return { x: 530, y: 1224, kind: 'read' }
@@ -1050,6 +1286,14 @@ export class PlayScene extends Phaser.Scene {
         if (state.done) return 'done'
         return BEATS[state.beat]?.id || 'done'
       },
+      get line() {
+        return {
+          done: !!scene.typeDone,
+          text: scene.typeTarget?.text || '',
+          full: scene.typeFull || '',
+        }
+      },
+      slamming: () => !!scene.panelSlamming,
       get breath() {
         const round = scene.breath
         if (!round) return null

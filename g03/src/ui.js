@@ -1,11 +1,13 @@
-import { ACTORS, UI, t } from './logic.js'
+import { ACTORS, TYPE_CPS, UI, graphemes, t, typeSlice } from './logic.js'
+
+export { TYPE_CPS, graphemes, typeSlice }
 
 export const W = 720
 export const H = 1280
 export const GROUND = 1160
-export const INK = '#140e0a'
-export const PAPER = 0xe6d3b0
-export const INK_N = 0x140e0a
+export const INK = '#111111'
+export const PAPER = 0xf3f3f0
+export const INK_N = 0x111111
 
 export function inkText(scene, x, y, content, size, extra = {}) {
   const text = scene.add.text(x, y, content, {
@@ -49,6 +51,9 @@ export function paperButton(scene, x, y, w, h, label, onClick, depth = 2100) {
     setFill(color) {
       rect.setFillStyle(color)
     },
+    setInk(color) {
+      text.setColor(color)
+    },
     destroy() {
       rect.destroy()
       text.destroy()
@@ -71,11 +76,11 @@ export function addLangSound(scene, opts = {}) {
   function paint() {
     const lang = langOf()
     const current = state()
-    th.setFill(lang === 'th' ? 0xcbb892 : PAPER)
-    en.setFill(lang === 'en' ? 0xcbb892 : PAPER)
+    th.setFill(lang === 'th' ? 0xf0d7a2 : PAPER)
+    en.setFill(lang === 'en' ? 0xf0d7a2 : PAPER)
     sound.setLabel(current.mute ? UI.soundOff[lang] : UI.soundOn[lang])
     haptics.setLabel(current.haptics === false ? UI.hapticsOff[lang] : UI.hapticsOn[lang])
-    haptics.setFill(current.haptics === false ? PAPER : 0xcbb892)
+    haptics.setFill(current.haptics === false ? PAPER : 0xf0d7a2)
     menu?.setLabel(UI.menu[lang])
   }
 
@@ -89,4 +94,8 @@ export function speakerName(id, lang) {
 
 export function line(pair, lang) {
   return t(pair, lang)
+}
+
+export function typedInk(full, count) {
+  return typeSlice(full, count)
 }

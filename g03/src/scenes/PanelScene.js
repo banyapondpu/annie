@@ -15,7 +15,7 @@ export class PanelScene extends Phaser.Scene {
 
   create() {
     const id = new URLSearchParams(location.search).get('panel') || 'title'
-    this.add.rectangle(W / 2, H / 2, W, H, 0x1a120e)
+    this.add.rectangle(W / 2, H / 2, W, H, 0x0a0a0a)
     const art = this.add.image(W / 2, H / 2, 'preview')
     art.setScale(Math.min(680 / art.width, 1100 / art.height))
     window.__G03 = {
