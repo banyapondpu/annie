@@ -13,6 +13,8 @@ npm run dev
 
 `npm run build` writes `dist/`. On Vercel, set the root directory to `g03`.
 
+To open the same build inside LINE, set `VITE_LIFF_ID`. The site also answers at `/g03/`. The Game Creator account webhook is `https://annie-g03.vercel.app/api/line-webhook`. See [LINE_LIFF_SETUP.md](LINE_LIFF_SETUP.md). An empty id leaves the comic as a normal web page.
+
 ## Language, sound, vibration
 
 TH/EN is on every screen and is remembered in `g03-sop-lor-suea`, along with your place in the story.

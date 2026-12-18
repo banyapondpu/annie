@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import { createAudio } from '../audio.js'
+import { shareGameResult } from '../line/liff.ts'
 import { BEATS, SOURCE_CREDIT, UI, restartState, saveGame, t } from '../logic.js'
 import { H, W, addLangSound, inkText, paperButton } from '../ui.js'
 
@@ -24,7 +25,9 @@ export class EndScene extends Phaser.Scene {
     this.again = paperButton(this, W / 2, 1004, 460, 72, '', () => this.replay(), 6)
     this.chaptersBtn = paperButton(this, 200, 1096, 300, 68, '', () => this.openArchive('chapters'), 6)
     this.galleryBtn = paperButton(this, 520, 1096, 300, 68, '', () => this.openArchive('gallery'), 6)
-    this.home = paperButton(this, W / 2, 1188, 460, 68, '', () => this.scene.start('title'), 6)
+    this.home = paperButton(this, 200, 1188, 300, 68, '', () => this.scene.start('title'), 6)
+    this.shareBtn = paperButton(this, 520, 1188, 300, 68, '', () => this.shareEnding(), 6)
+    this.shareHold = false
     this.moralPair = moral
     this.chrome = addLangSound(this, {
       depth: 8,
@@ -47,7 +50,24 @@ export class EndScene extends Phaser.Scene {
     this.chaptersBtn.setLabel(UI.chapters[lang])
     this.galleryBtn.setLabel(UI.gallery[lang])
     this.home.setLabel(UI.toTitle[lang])
+    if (!this.shareHold) this.shareBtn.setLabel(UI.share[lang])
     this.chrome.paint()
+  }
+
+  async shareEnding() {
+    this.audio.unlock()
+    const lang = this.state.lang
+    const message = `${UI.title[lang]}\n${t(this.moralPair, lang)}`
+    const url = typeof location !== 'undefined' ? `${location.origin}${location.pathname}` : undefined
+    const result = await shareGameResult(message, url)
+    if (!result.ok) return
+    this.shareHold = true
+    this.shareBtn.setLabel(result.method === 'clipboard' ? UI.copied[lang] : UI.shared[lang])
+    this.shareTimer?.remove(false)
+    this.shareTimer = this.time.delayedCall(1400, () => {
+      this.shareHold = false
+      if (this.shareBtn) this.shareBtn.setLabel(UI.share[this.state.lang])
+    })
   }
 
   setLang(lang) {

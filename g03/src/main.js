@@ -10,8 +10,10 @@ import { PanelScene } from './scenes/PanelScene.js'
 import { PlayScene } from './scenes/PlayScene.js'
 import { TitleScene } from './scenes/TitleScene.js'
 import { PANEL_IDS } from './logic.js'
+import { initLiff } from './line/liff.ts'
 
 async function boot() {
+  initLiff()
   if (document.fonts?.load) {
     await Promise.race([
       Promise.all([

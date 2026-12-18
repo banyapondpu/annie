@@ -53,6 +53,9 @@ export const UI = {
   chaptersOpen: { th: 'บทที่เปิดแล้ว', en: 'Chapters open' },
   lockedChapter: { th: 'ยังไม่ถึงบทนี้', en: 'Not reached yet' },
   prev: { th: 'ก่อนหน้า', en: 'Previous' },
+  share: { th: 'แชร์', en: 'Share' },
+  shared: { th: 'แชร์แล้ว', en: 'Shared' },
+  copied: { th: 'คัดลอกแล้ว', en: 'Copied' },
 }
 
 export const ACTORS = {

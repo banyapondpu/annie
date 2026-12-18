@@ -12,6 +12,7 @@ import {
   restartState,
   saveGame,
 } from '../logic.js'
+import { defaultLangFromLine, getLiffState, subscribeLiff } from '../line/liff.ts'
 import { H, W, addLangSound, inkText, paperButton } from '../ui.js'
 
 export class TitleScene extends Phaser.Scene {
@@ -23,7 +24,15 @@ export class TitleScene extends Phaser.Scene {
     const audio = this.registry.get('audio') || createAudio()
     this.registry.set('audio', audio)
     this.audio = audio
-    let saved = loadGame(localStorage) || freshState({ haptics: readHaptics(localStorage) })
+    const existing = loadGame(localStorage)
+    this.hadSavedLang = !!existing
+    this.langTouched = false
+    const line = getLiffState()
+    const lineLang = !existing && line.language ? defaultLangFromLine(line.language) : null
+    let saved = existing || freshState({
+      haptics: readHaptics(localStorage),
+      ...(lineLang ? { lang: lineLang } : {}),
+    })
     const seen = recordSeenPanel(saved, 'title')
     if (seen !== saved) {
       saved = seen
@@ -40,6 +49,11 @@ export class TitleScene extends Phaser.Scene {
     this.title = inkText(this, W / 2, 118, '', 64, { originX: 0.5, originY: 0, bold: true, depth: 5, align: 'center', color: '#f3f3f0' })
     this.sub = inkText(this, W / 2, 196, '', 28, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640, color: '#f3f3f0' })
     this.tag = inkText(this, W / 2, 250, '', 24, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640, color: '#e0a045' })
+    this.lineBack = this.add.rectangle(W / 2, 330, 240, 40, 0xf3f3f0).setStrokeStyle(3, 0x111111).setDepth(6).setVisible(false)
+    this.lineBadge = inkText(this, W / 2, 330, '', 20, {
+      originX: 0.5, originY: 0.5, depth: 7, bold: true, color: '#111111', align: 'center',
+    })
+    this.lineBadge.setVisible(false)
     this.creditTh = inkText(this, W / 2, 800, SOURCE_CREDIT.th, 22, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640, color: '#f3f3f0' })
     this.creditEn = inkText(this, W / 2, 842, SOURCE_CREDIT.en, 20, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640, color: '#f3f3f0' })
 
@@ -54,6 +68,8 @@ export class TitleScene extends Phaser.Scene {
       onHaptics: () => this.toggleHaptics(),
     })
     this.refresh()
+    this.unsubscribeLiff = subscribeLiff((liffState) => this.onLiff(liffState))
+    this.events.once('shutdown', () => this.unsubscribeLiff?.())
     this.publish()
     this.cameras.main.fadeIn(420, 0x0a, 0x0a, 0x0a)
     this.input.on('pointerdown', () => this.audio.unlock())
@@ -93,7 +109,32 @@ export class TitleScene extends Phaser.Scene {
     this.scene.start('gallery', { mode, from: 'title' })
   }
 
+  onLiff(liffState) {
+    this.paintLineBadge(liffState)
+    if (this.hadSavedLang || this.langTouched || !liffState.ready || !liffState.language) return
+    const lang = defaultLangFromLine(liffState.language)
+    if (lang === this.state.lang) return
+    this.state = { ...this.state, lang }
+    this.registry.set('state', this.state)
+    saveGame(localStorage, this.state)
+    this.refresh()
+  }
+
+  paintLineBadge(liffState) {
+    const name = liffState.profile?.displayName
+    if (!name) {
+      this.lineBadge.setVisible(false)
+      this.lineBack.setVisible(false)
+      return
+    }
+    this.lineBadge.setText(`LINE · ${name}`)
+    this.lineBack.setSize(Math.min(640, this.lineBadge.width + 36), 40)
+    this.lineBadge.setVisible(true)
+    this.lineBack.setVisible(true)
+  }
+
   setLang(lang) {
+    this.langTouched = true
     this.audio.unlock()
     this.state = { ...this.state, lang }
     this.registry.set('state', this.state)
