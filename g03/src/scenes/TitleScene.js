@@ -3,10 +3,13 @@ import { createAudio } from '../audio.js'
 import {
   SOURCE_CREDIT,
   UI,
+  archiveReady,
   freshState,
   hasProgress,
   loadGame,
   readHaptics,
+  recordSeenPanel,
+  restartState,
   saveGame,
 } from '../logic.js'
 import { H, W, addLangSound, inkText, paperButton } from '../ui.js'
@@ -20,7 +23,12 @@ export class TitleScene extends Phaser.Scene {
     const audio = this.registry.get('audio') || createAudio()
     this.registry.set('audio', audio)
     this.audio = audio
-    const saved = loadGame(localStorage) || freshState({ haptics: readHaptics(localStorage) })
+    let saved = loadGame(localStorage) || freshState({ haptics: readHaptics(localStorage) })
+    const seen = recordSeenPanel(saved, 'title')
+    if (seen !== saved) {
+      saved = seen
+      saveGame(localStorage, saved)
+    }
     this.registry.set('state', saved)
     this.state = saved
 
@@ -35,8 +43,10 @@ export class TitleScene extends Phaser.Scene {
     this.creditTh = inkText(this, W / 2, 800, SOURCE_CREDIT.th, 22, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640, color: '#f3f3f0' })
     this.creditEn = inkText(this, W / 2, 842, SOURCE_CREDIT.en, 20, { originX: 0.5, originY: 0, depth: 5, align: 'center', wrap: 640, color: '#f3f3f0' })
 
-    this.primary = paperButton(this, W / 2, 960, 460, 84, '', () => this.primaryAction(), 6)
-    this.secondary = paperButton(this, W / 2, 1064, 460, 76, '', () => this.secondaryAction(), 6)
+    this.primary = paperButton(this, W / 2, 940, 460, 80, '', () => this.primaryAction(), 6)
+    this.secondary = paperButton(this, W / 2, 1036, 460, 72, '', () => this.secondaryAction(), 6)
+    this.chaptersBtn = paperButton(this, 200, 1168, 300, 68, '', () => this.openArchive('chapters'), 6)
+    this.galleryBtn = paperButton(this, 520, 1168, 300, 68, '', () => this.openArchive('gallery'), 6)
     this.chrome = addLangSound(this, {
       depth: 8,
       onLang: (lang) => this.setLang(lang),
@@ -55,22 +65,32 @@ export class TitleScene extends Phaser.Scene {
     this.sub.setText(UI.subtitle[lang])
     this.tag.setText(UI.tagline[lang])
     const progress = hasProgress(this.state)
-    if (this.state.done) {
-      this.primary.setLabel(UI.review[lang])
-      this.secondary.rect.setVisible(true)
-      this.secondary.text.setVisible(true)
-      this.secondary.setLabel(UI.again[lang])
-    } else if (progress) {
-      this.primary.setLabel(UI.resume[lang])
-      this.secondary.rect.setVisible(true)
-      this.secondary.text.setVisible(true)
-      this.secondary.setLabel(UI.again[lang])
-    } else {
-      this.primary.setLabel(UI.begin[lang])
-      this.secondary.rect.setVisible(false)
-      this.secondary.text.setVisible(false)
+    const showAgain = this.state.done || progress
+    if (this.state.done) this.primary.setLabel(UI.review[lang])
+    else if (progress) this.primary.setLabel(UI.resume[lang])
+    else this.primary.setLabel(UI.begin[lang])
+    this.setExtra(this.secondary, showAgain)
+    if (showAgain) this.secondary.setLabel(UI.again[lang])
+    const archive = archiveReady(this.state)
+    this.setExtra(this.chaptersBtn, archive)
+    this.setExtra(this.galleryBtn, archive)
+    if (archive) {
+      this.chaptersBtn.setLabel(UI.chapters[lang])
+      this.galleryBtn.setLabel(UI.gallery[lang])
     }
     this.chrome.paint()
+  }
+
+  setExtra(button, on) {
+    button.rect.setVisible(on)
+    button.text.setVisible(on)
+    if (on) button.rect.setInteractive()
+    else button.rect.disableInteractive()
+  }
+
+  openArchive(mode) {
+    this.audio.unlock()
+    this.scene.start('gallery', { mode, from: 'title' })
   }
 
   setLang(lang) {
@@ -108,7 +128,7 @@ export class TitleScene extends Phaser.Scene {
 
   secondaryAction() {
     this.audio.unlock()
-    const next = freshState({ lang: this.state.lang, mute: this.state.mute, haptics: this.state.haptics })
+    const next = restartState(this.state)
     this.state = next
     this.registry.set('state', next)
     saveGame(localStorage, next)

@@ -27,6 +27,16 @@ The ink plates are a few megabytes. A lantern screen, "กำลังจุด�
 
 Narration and dialogue type on at about forty characters a second. Thai vowel and tone marks stay on their consonant. The first tap finishes the line; the next tap turns the page. A soft paper tick marks the typing, and a small triangle blinks when the line is ready. A panel slams in under a quick ink wipe, then drifts a little while you read. The biggest scares add a few pixels of shake on top of the ones they already have. Speech sits in a flat black-on-white bubble with a tail aimed at the speaker. Lines from the corpse are blood red. If the device asks for reduced motion, the words appear at once and the panel only fades in.
 
+## Chapters and the plate gallery
+
+เลือกบท / Chapters and อัลบั้มภาพ / Gallery open from the title once a chapter or a plate has been unlocked, from the ending, and from the menu while you play. A new telling keeps what you already unlocked.
+
+Chapter select lists the ten chapters. An open chapter starts at its first page, in that place, so the hide can be played again, including the breath game under the platform. A chapter you have not reached stays dim.
+
+The gallery is the fourteen plates. Open ones show the drawing and the line that belongs to it. Closed ones stay an ink frame marked `???`. Tap an open plate to read it large, then swipe or use the page buttons. The count on the header is how many plates are open.
+
+Both screens keep TH/EN, sound, and vibration. Reduced motion skips the small zoom glide.
+
 ## Scares
 
 The clap, the tiger stepping out, the corpse pointing, the crouch under the hide, and the shot each shake the frame, flash the panel, pulse a vignette, and play a short synthesized sting. They get stronger in that order. Vibration follows the same beats when it is switched on.

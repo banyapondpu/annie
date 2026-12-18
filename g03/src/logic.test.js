@@ -28,6 +28,14 @@ import {
   breathLooks,
   createBreath,
   presentScare,
+  archiveReady,
+  chapterEntries,
+  galleryEntries,
+  isChapterUnlocked,
+  jumpToChapterState,
+  recordReachedChapter,
+  recordSeenPanel,
+  restartState,
   saveGame,
   scareFor,
   stepBreath,
@@ -139,7 +147,17 @@ test('the hide cannot be climbed down, and the shot wakes him on the porch', () 
 
 test('save and load round-trip the language, mute, and place', () => {
   const storage = memory()
-  const state = { beat: 4, location: 'house', done: false, lang: 'en', mute: true, haptics: false, breathFails: 0 }
+  const state = {
+    beat: 4,
+    location: 'house',
+    done: false,
+    lang: 'en',
+    mute: true,
+    haptics: false,
+    breathFails: 0,
+    seen: ['title', 'stretcher'],
+    chapters: ['dusk', 'morning'],
+  }
   saveGame(storage, state)
   assert.deepEqual(loadGame(storage), state)
   assert.equal(storage.getItem(HAPTICS_KEY), '0')
@@ -239,6 +257,151 @@ test('the typewriter keeps Thai marks on their consonant', () => {
   assert.equal(typeSlice('Hold', 0), '')
   assert.equal(typeSlice('Hold', 20), 'Hold')
   assert.ok(TYPE_CPS >= 35 && TYPE_CPS <= 45)
+})
+
+test('old saves gain chapters and panels without losing the place', () => {
+  const storage = memory()
+  const painted = BEATS.findIndex((beat) => beat.id === 'painted')
+  storage.setItem('g03-sop-lor-suea', JSON.stringify({
+    v: 1,
+    beat: painted,
+    location: 'bait',
+    done: false,
+    lang: 'th',
+    mute: false,
+    haptics: true,
+    breathFails: 1,
+  }))
+  const loaded = loadGame(storage)
+  assert.equal(loaded.beat, painted)
+  assert.equal(loaded.location, 'bait')
+  assert.equal(loaded.lang, 'th')
+  assert.equal(loaded.mute, false)
+  assert.equal(loaded.haptics, true)
+  assert.equal(loaded.breathFails, 1)
+  assert.equal(loaded.done, false)
+  assert.ok(loaded.chapters.includes('dusk'))
+  assert.ok(loaded.chapters.includes('painted'))
+  assert.equal(loaded.chapters.includes('hide'), false)
+  assert.deepEqual(loaded.seen, ['title', 'stretcher'])
+
+  storage.setItem('g03-sop-lor-suea', JSON.stringify({
+    v: 1, beat: 3, location: 'house', done: false, lang: 'en', mute: true, haptics: false, breathFails: 0,
+    seen: [],
+    chapters: ['dusk'],
+  }))
+  const explicit = loadGame(storage)
+  assert.deepEqual(explicit.seen, [])
+  assert.deepEqual(explicit.chapters, ['dusk'])
+  assert.equal(explicit.beat, 3)
+
+  storage.setItem('g03-sop-lor-suea', JSON.stringify({
+    v: 1, beat: 99, location: 'porch', done: true, lang: 'en', mute: true, haptics: false,
+    seen: ['nope', 'clap', 'clap'],
+    chapters: ['merit', 'bogus', 'merit'],
+  }))
+  const cleaned = loadGame(storage)
+  assert.equal(cleaned.done, true)
+  assert.equal(cleaned.beat, BEATS.length)
+  assert.deepEqual(cleaned.seen, ['clap'])
+  assert.deepEqual(cleaned.chapters, ['merit'])
+})
+
+test('chapters and panels unlock, and a jump stays playable', () => {
+  let state = freshState({ lang: 'en', mute: true, haptics: false, breathFails: 2 })
+  assert.equal(archiveReady(state), false)
+  assert.equal(recordSeenPanel(state, 'nope'), state)
+  state = recordSeenPanel(state, 'painted')
+  assert.equal(recordSeenPanel(state, 'painted'), state)
+  assert.deepEqual(state.seen, ['painted'])
+  assert.equal(recordReachedChapter(state, 'bogus'), state)
+  state = recordReachedChapter(state, 'dusk')
+  state = recordReachedChapter(state, 'tiger')
+  assert.equal(isChapterUnlocked(state, 'hide'), false)
+  assert.equal(jumpToChapterState(state, 'hide'), state)
+  assert.equal(archiveReady(state), true)
+
+  const jumped = jumpToChapterState(state, 'tiger')
+  assert.equal(BEATS[jumped.beat].id, 'rustle')
+  assert.equal(jumped.location, 'bait')
+  assert.equal(jumped.done, false)
+  assert.equal(jumped.lang, 'en')
+  assert.equal(jumped.mute, true)
+  assert.equal(jumped.haptics, false)
+  assert.equal(jumped.breathFails, 2)
+  assert.deepEqual(jumped.seen, ['painted'])
+  assert.deepEqual(jumped.chapters, ['dusk', 'tiger'])
+  assert.equal(nextStep(jumped).type, 'read')
+
+  let cursor = jumped
+  let guard = 0
+  while (BEATS[cursor.beat]?.id !== 'shot' && !cursor.done && guard++ < 40) {
+    const step = nextStep(cursor)
+    assert.notEqual(step.type, 'stuck')
+    cursor = confirm(cursor, step.type === 'go'
+      ? { type: 'go', to: step.to }
+      : step.type === 'read'
+        ? { type: 'read' }
+        : { type: 'act', hotspot: step.hotspot })
+  }
+  assert.equal(BEATS[cursor.beat].id, 'shot')
+  assert.equal(nextStep(cursor).hotspot, 'tiger-below')
+
+  const done = { ...freshState({ lang: 'th', seen: ['title'], chapters: ['dusk'] }), done: true, beat: BEATS.length, location: 'porch' }
+  const replay = jumpToChapterState(done, 'hide')
+  assert.equal(replay.done, false)
+  assert.equal(BEATS[replay.beat].chapter, 'hide')
+  assert.equal(replay.location, 'bait')
+  assert.deepEqual(replay.chapters, Object.keys(CHAPTERS))
+  assert.deepEqual(replay.seen, ['title'])
+  assert.notEqual(nextStep(replay).type, 'stuck')
+
+  const again = restartState(jumped)
+  assert.equal(again.beat, 0)
+  assert.equal(again.location, 'entrance')
+  assert.equal(again.done, false)
+  assert.equal(again.lang, 'en')
+  assert.equal(again.haptics, false)
+  assert.deepEqual(again.seen, jumped.seen)
+  assert.deepEqual(again.chapters, jumped.chapters)
+  assert.equal(again.breathFails, 0)
+
+  for (const id of Object.keys(CHAPTERS)) {
+    const opened = jumpToChapterState(replay, id)
+    assert.equal(BEATS[opened.beat].chapter, id)
+    assert.equal(opened.location, BEATS[opened.beat].location)
+    assert.equal(BEATS.findIndex((beat) => beat.chapter === id), opened.beat)
+    assert.notEqual(nextStep(opened).type, 'stuck')
+  }
+})
+
+test('gallery captions are the story text, and locks follow what was seen', () => {
+  const state = recordSeenPanel(recordSeenPanel(freshState(), 'title'), 'clap')
+  const entries = galleryEntries(state)
+  assert.equal(entries.length, PANEL_IDS.length)
+  assert.deepEqual(entries.map((entry) => entry.id), PANEL_IDS)
+  for (const entry of entries) {
+    if (entry.id === 'title') {
+      assert.equal(entry.titleTh, UI.title.th)
+      assert.equal(entry.titleEn, UI.title.en)
+      assert.equal(entry.captionTh, UI.subtitle.th)
+      assert.equal(entry.captionEn, UI.subtitle.en)
+    } else {
+      const page = BEATS.flatMap((beat) => beat.pages || []).find((item) => item.art === entry.id)
+      const chapter = CHAPTERS[BEATS.find((beat) => beat.pages?.some((item) => item.art === entry.id)).chapter]
+      assert.equal(entry.captionTh, page.text.th)
+      assert.equal(entry.captionEn, page.text.en)
+      assert.equal(entry.titleTh, chapter.th)
+      assert.equal(entry.titleEn, chapter.en)
+    }
+    assert.equal(entry.unlocked, entry.id === 'title' || entry.id === 'clap')
+  }
+  const list = chapterEntries(recordReachedChapter(state, 'path'))
+  assert.equal(list.length, Object.keys(CHAPTERS).length)
+  assert.equal(list.find((item) => item.id === 'path').unlocked, true)
+  assert.equal(list.find((item) => item.id === 'tiger').unlocked, false)
+  assert.equal(list[0].titleTh, CHAPTERS.dusk.th)
+  assert.deepEqual(validateStory(), [])
 })
 
 test('mood and arrival side follow the story', () => {

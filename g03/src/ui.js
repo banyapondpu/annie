@@ -51,6 +51,9 @@ export function paperButton(scene, x, y, w, h, label, onClick, depth = 2100) {
     setFill(color) {
       rect.setFillStyle(color)
     },
+    setInk(color) {
+      text.setColor(color)
+    },
     destroy() {
       rect.destroy()
       text.destroy()

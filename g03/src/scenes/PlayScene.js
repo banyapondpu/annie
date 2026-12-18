@@ -20,6 +20,9 @@ import {
   createBreath,
   freshState,
   graphemes,
+  recordReachedChapter,
+  recordSeenPanel,
+  restartState,
   hintText,
   isVisible,
   layoutKey,
@@ -113,6 +116,7 @@ export class PlayScene extends Phaser.Scene {
     this.input.on('pointerup', release)
     this.input.on('pointerupoutside', release)
     this.input.on('pointermove', (pointer) => this.onDrag(pointer))
+    this.noteArchive()
     this.publish()
     if (this.state.spawnFrom) {
       this.state = { ...this.state, spawnFrom: undefined }
@@ -327,12 +331,23 @@ export class PlayScene extends Phaser.Scene {
     this.menuLayer = this.add.container(0, 0).setDepth(3000).setScrollFactor(0).setVisible(false)
     const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x100e0c, 0.55).setScrollFactor(0)
     this.menuDim = dim
-    const card = this.add.rectangle(W / 2, 700, 560, 460, PAPER).setStrokeStyle(5, INK_N).setScrollFactor(0)
-    this.menuTitle = inkText(this, W / 2, 520, '', 36, { originX: 0.5, depth: 3002, bold: true, align: 'center' })
-    this.menuRestart = paperButton(this, W / 2, 640, 400, 76, '', () => this.openAsk(), 3002)
-    this.menuTitleBtn = paperButton(this, W / 2, 740, 400, 76, '', () => this.scene.start('title'), 3002)
-    this.menuClose = paperButton(this, W / 2, 840, 400, 76, '', () => this.closeMenu(), 3002)
-    this.menuLayer.add([dim, card, this.menuTitle, this.menuRestart.rect, this.menuRestart.text, this.menuTitleBtn.rect, this.menuTitleBtn.text, this.menuClose.rect, this.menuClose.text])
+    const card = this.add.rectangle(W / 2, 730, 560, 640, PAPER).setStrokeStyle(5, INK_N).setScrollFactor(0)
+    this.menuTitle = inkText(this, W / 2, 460, '', 36, { originX: 0.5, depth: 3002, bold: true, align: 'center' })
+    this.menuChapters = paperButton(this, W / 2, 560, 400, 68, '', () => this.openArchive('chapters'), 3002)
+    this.menuGallery = paperButton(this, W / 2, 644, 400, 68, '', () => this.openArchive('gallery'), 3002)
+    this.menuRestart = paperButton(this, W / 2, 728, 400, 68, '', () => this.openAsk(), 3002)
+    this.menuTitleBtn = paperButton(this, W / 2, 812, 400, 68, '', () => this.scene.start('title'), 3002)
+    this.menuClose = paperButton(this, W / 2, 896, 400, 68, '', () => this.closeMenu(), 3002)
+    this.menuLayer.add([
+      dim, card, this.menuTitle,
+      this.menuChapters.rect, this.menuChapters.text,
+      this.menuGallery.rect, this.menuGallery.text,
+      this.menuRestart.rect, this.menuRestart.text,
+      this.menuTitleBtn.rect, this.menuTitleBtn.text,
+      this.menuClose.rect, this.menuClose.text,
+    ])
+    this.setButton(this.menuChapters, false)
+    this.setButton(this.menuGallery, false)
     this.setButton(this.menuRestart, false)
     this.setButton(this.menuTitleBtn, false)
     this.setButton(this.menuClose, false)
@@ -515,6 +530,7 @@ export class PlayScene extends Phaser.Scene {
     if (step.type === 'read' && step.beat.kind === 'comic') this.openComic(step.beat, { type: 'read' })
     else if (step.type === 'read') this.openSpeech(step.beat, { type: 'read' })
     else this.refreshMarker()
+    this.noteArchive()
     this.publish()
   }
 
@@ -581,6 +597,7 @@ export class PlayScene extends Phaser.Scene {
     })
     if (this.breath) this.stopType()
     else this.startType(this.capBody, text)
+    this.noteArchive(page.art)
     this.pageLabel.setText(`${UI.page[lang]} ${this.comicPage + 1} / ${pages.length}`)
     this.backBtn.setLabel(UI.back[lang])
     this.zoomBtn.setLabel(this.zoomed ? UI.zoomOut[lang] : UI.zoomIn[lang])
@@ -1094,10 +1111,29 @@ export class PlayScene extends Phaser.Scene {
     this.chrome.paint()
   }
 
+  noteArchive(panelId) {
+    let next = this.state
+    const chapter = BEATS[next.beat]?.chapter
+    if (chapter) next = recordReachedChapter(next, chapter)
+    if (panelId) next = recordSeenPanel(next, panelId)
+    if (next === this.state) return
+    this.state = next
+    this.registry.set('state', this.state)
+    saveGame(localStorage, this.state)
+  }
+
+  openArchive(mode) {
+    this.audio.unlock()
+    saveGame(localStorage, this.state)
+    this.scene.start('gallery', { mode, from: 'play' })
+  }
+
   openMenu() {
     this.menuOpen = true
     this.menuLayer.setVisible(true)
     this.menuDim.setInteractive()
+    this.setButton(this.menuChapters, true)
+    this.setButton(this.menuGallery, true)
     this.setButton(this.menuRestart, true)
     this.setButton(this.menuTitleBtn, true)
     this.setButton(this.menuClose, true)
@@ -1108,6 +1144,8 @@ export class PlayScene extends Phaser.Scene {
     this.menuOpen = false
     this.menuLayer.setVisible(false)
     this.menuDim.disableInteractive()
+    this.setButton(this.menuChapters, false)
+    this.setButton(this.menuGallery, false)
     this.setButton(this.menuRestart, false)
     this.setButton(this.menuTitleBtn, false)
     this.setButton(this.menuClose, false)
@@ -1116,6 +1154,8 @@ export class PlayScene extends Phaser.Scene {
   paintMenu() {
     const lang = this.state.lang
     this.menuTitle.setText(UI.menu[lang])
+    this.menuChapters.setLabel(UI.chapters[lang])
+    this.menuGallery.setLabel(UI.gallery[lang])
     this.menuRestart.setLabel(UI.again[lang])
     this.menuTitleBtn.setLabel(UI.toTitle[lang])
     this.menuClose.setLabel(UI.close[lang])
@@ -1144,7 +1184,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   doRestart() {
-    const next = freshState({ lang: this.state.lang, mute: this.state.mute, haptics: this.state.haptics })
+    const next = restartState(this.state)
     this.registry.set('state', next)
     saveGame(localStorage, next)
     this.scene.restart()
@@ -1215,7 +1255,7 @@ export class PlayScene extends Phaser.Scene {
 
   objectivePoint() {
     if (this.askOpen) return { x: 250, y: 760, kind: 'yes' }
-    if (this.menuOpen) return { x: W / 2, y: 840, kind: 'close-menu' }
+    if (this.menuOpen) return { x: W / 2, y: 896, kind: 'close-menu' }
     if (this.breath) return { x: W / 2, y: 640, kind: 'breath', phase: this.breath.phase }
     if (this.comicOpen) return { x: 570, y: 1210, kind: 'page', page: this.comicPage }
     if (this.pending) return { x: 530, y: 1224, kind: 'read' }

@@ -47,6 +47,12 @@ export const UI = {
   suspicion: { th: 'สายตาเสือ', en: "The tiger's eye" },
   page: { th: 'หน้า', en: 'Page' },
   saved: { th: 'บันทึกแล้ว', en: 'Saved' },
+  gallery: { th: 'อัลบั้มภาพ', en: 'Gallery' },
+  chapters: { th: 'เลือกบท', en: 'Chapters' },
+  panelsOpen: { th: 'ภาพที่เปิดแล้ว', en: 'Panels' },
+  chaptersOpen: { th: 'บทที่เปิดแล้ว', en: 'Chapters open' },
+  lockedChapter: { th: 'ยังไม่ถึงบทนี้', en: 'Not reached yet' },
+  prev: { th: 'ก่อนหน้า', en: 'Previous' },
 }
 
 export const ACTORS = {
@@ -907,6 +913,48 @@ export function typeSlice(text, count, Segmenter) {
   return graphemes(text, Segmenter).slice(0, Math.max(0, count)).join('')
 }
 
+const CHAPTER_IDS = Object.keys(CHAPTERS)
+
+function cleanIdList(list, allowed) {
+  if (!Array.isArray(list)) return null
+  const ok = new Set(allowed)
+  const out = []
+  for (const id of list) {
+    if (ok.has(id) && !out.includes(id)) out.push(id)
+  }
+  return out
+}
+
+function addChapter(list, chapterId) {
+  const chapters = cleanIdList(list, CHAPTER_IDS) || []
+  if (!CHAPTERS[chapterId] || chapters.includes(chapterId)) return chapters
+  return [...chapters, chapterId]
+}
+
+function inferredArchive(beat, done) {
+  const seen = ['title']
+  if (done) {
+    for (const item of BEATS) {
+      for (const page of item.pages || []) {
+        if (!seen.includes(page.art)) seen.push(page.art)
+      }
+    }
+    return { chapters: [...CHAPTER_IDS], seen }
+  }
+  const chapters = []
+  const upto = Math.min(BEATS.length - 1, Math.max(0, beat))
+  for (let i = 0; i <= upto; i++) {
+    const id = BEATS[i].chapter
+    if (!chapters.includes(id)) chapters.push(id)
+  }
+  for (let i = 0; i < beat && i < BEATS.length; i++) {
+    for (const page of BEATS[i].pages || []) {
+      if (!seen.includes(page.art)) seen.push(page.art)
+    }
+  }
+  return { chapters, seen }
+}
+
 export function freshState(partial = {}) {
   return {
     beat: 0,
@@ -916,7 +964,106 @@ export function freshState(partial = {}) {
     mute: !!partial.mute,
     haptics: partial.haptics !== undefined ? !!partial.haptics : true,
     breathFails: Math.max(0, partial.breathFails | 0),
+    seen: cleanIdList(partial.seen, PANEL_IDS) || [],
+    chapters: cleanIdList(partial.chapters, CHAPTER_IDS) || [],
   }
+}
+
+export function restartState(state = {}) {
+  return freshState({
+    lang: state.lang,
+    mute: state.mute,
+    haptics: state.haptics,
+    seen: state.seen,
+    chapters: state.chapters,
+  })
+}
+
+export function recordSeenPanel(state, panelId) {
+  if (!state || !PANEL_IDS.includes(panelId)) return state
+  const seen = cleanIdList(state.seen, PANEL_IDS) || []
+  if (seen.includes(panelId)) return state
+  return { ...state, seen: [...seen, panelId] }
+}
+
+export function recordReachedChapter(state, chapterId) {
+  if (!state || !CHAPTERS[chapterId]) return state
+  const chapters = cleanIdList(state.chapters, CHAPTER_IDS) || []
+  if (chapters.includes(chapterId)) return state
+  return { ...state, chapters: [...chapters, chapterId] }
+}
+
+export function isChapterUnlocked(state, chapterId) {
+  if (!state || !CHAPTERS[chapterId]) return false
+  if (state.done) return true
+  return (cleanIdList(state.chapters, CHAPTER_IDS) || []).includes(chapterId)
+}
+
+export function archiveReady(state) {
+  if (!state) return false
+  if (state.done) return true
+  if ((cleanIdList(state.seen, PANEL_IDS) || []).length > 0) return true
+  return (cleanIdList(state.chapters, CHAPTER_IDS) || []).length > 0
+}
+
+export function jumpToChapterState(state, chapterId) {
+  if (!isChapterUnlocked(state, chapterId)) return state
+  const beat = BEATS.findIndex((item) => item.chapter === chapterId)
+  if (beat < 0) return state
+  const chapters = state.done ? [...CHAPTER_IDS] : cleanIdList(state.chapters, CHAPTER_IDS) || []
+  return {
+    beat,
+    location: BEATS[beat].location,
+    done: false,
+    lang: state.lang === 'en' ? 'en' : 'th',
+    mute: !!state.mute,
+    haptics: state.haptics !== false,
+    breathFails: Math.max(0, state.breathFails | 0),
+    seen: cleanIdList(state.seen, PANEL_IDS) || [],
+    chapters,
+  }
+}
+
+function panelStory(id) {
+  if (id === 'title') {
+    return {
+      titleTh: UI.title.th,
+      titleEn: UI.title.en,
+      captionTh: UI.subtitle.th,
+      captionEn: UI.subtitle.en,
+    }
+  }
+  for (const beat of BEATS) {
+    for (const page of beat.pages || []) {
+      if (page.art !== id) continue
+      const chapter = CHAPTERS[beat.chapter]
+      return {
+        titleTh: chapter.th,
+        titleEn: chapter.en,
+        captionTh: page.text.th,
+        captionEn: page.text.en,
+      }
+    }
+  }
+  return { titleTh: '', titleEn: '', captionTh: '', captionEn: '' }
+}
+
+export function galleryEntries(state) {
+  const seen = new Set(cleanIdList(state?.seen, PANEL_IDS) || [])
+  return PANEL_IDS.map((id) => ({
+    id,
+    unlocked: seen.has(id),
+    ...panelStory(id),
+  }))
+}
+
+export function chapterEntries(state) {
+  return CHAPTER_IDS.map((id) => ({
+    id,
+    titleTh: CHAPTERS[id].th,
+    titleEn: CHAPTERS[id].en,
+    unlocked: isChapterUnlocked(state, id),
+  }))
 }
 
 export const BREATH = {
@@ -1125,12 +1272,14 @@ function finishBeat(state) {
   const prev = BEATS[state.beat]
   const beat = state.beat + 1
   const done = beat >= BEATS.length
+  const next = BEATS[beat]
   return {
     ...state,
     beat,
     done,
     location: prev.wakeAt || state.location,
     spawnFrom: undefined,
+    chapters: next ? addChapter(state.chapters, next.chapter) : cleanIdList(state.chapters, CHAPTER_IDS) || [],
   }
 }
 
@@ -1360,6 +1509,8 @@ export function saveGame(storage, state) {
     mute: !!state.mute,
     haptics,
     breathFails: Math.max(0, state.breathFails | 0),
+    seen: cleanIdList(state.seen, PANEL_IDS) || [],
+    chapters: cleanIdList(state.chapters, CHAPTER_IDS) || [],
   }))
 }
 
@@ -1378,7 +1529,10 @@ export function loadGame(storage) {
     if (done) beat = BEATS.length
     else beat = Math.min(BEATS.length - 1, Math.max(0, beat))
     const location = LOCATIONS[data.location] ? data.location : (done ? 'porch' : 'entrance')
-    return { beat, location, done, lang, mute, haptics, breathFails }
+    const inferred = inferredArchive(beat, done)
+    const seen = cleanIdList(data.seen, PANEL_IDS) ?? inferred.seen
+    const chapters = cleanIdList(data.chapters, CHAPTER_IDS) ?? inferred.chapters
+    return { beat, location, done, lang, mute, haptics, breathFails, seen, chapters }
   } catch {
     return null
   }
