@@ -162,8 +162,7 @@ export class TitleScene extends Phaser.Scene {
     this.audio.unlock()
     this.audio.setMuted(this.state.mute)
     this.audio.setMood('dusk')
-    if (this.state.done) this.scene.start('end')
-    else this.scene.start('cards')
+    this.scene.start('cards')
   }
 
   secondaryAction() {

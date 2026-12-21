@@ -43,6 +43,8 @@ import {
   WALK_FRAME_COUNT,
   WALK_FRAME_MS,
   cardAction,
+  cardProgress,
+  cardProgressLabel,
   faceLeft,
   graphemes,
   walkFrameIndex,
@@ -433,6 +435,37 @@ test('the story card starts, continues, or stays on the ending', () => {
   assert.equal(cardAction({ ...freshState(), beat: 4, location: 'house' }), 'continue')
   assert.equal(cardAction({ ...freshState(), done: true, beat: BEATS.length, location: 'porch' }), 'end')
   assert.equal(cardAction(null), 'end')
+})
+
+test('the story card reports chapter and plate progress', () => {
+  const fresh = cardProgress(freshState({ seen: ['title'] }))
+  assert.equal(fresh.chapter, 1)
+  assert.equal(fresh.chapters, 10)
+  assert.equal(fresh.plates, 1)
+  assert.equal(fresh.plateTotal, 14)
+  assert.equal(fresh.completed, false)
+  assert.equal(cardProgressLabel(freshState({ seen: ['title'] }), 'th'), 'บทที่ 1/10 · ภาพ 1/14')
+  assert.equal(cardProgressLabel(freshState({ seen: ['title'] }), 'en'), 'Chapter 1/10 · Plates 1/14')
+
+  const painted = BEATS.findIndex((beat) => beat.id === 'painted')
+  const mid = cardProgress({ ...freshState(), beat: painted, location: 'bait', seen: ['title', 'stretcher', 'painted'] })
+  assert.equal(mid.chapter, Object.keys(CHAPTERS).indexOf('painted') + 1)
+  assert.equal(mid.plates, 3)
+  assert.equal(mid.completed, false)
+
+  const done = cardProgress({
+    ...freshState(),
+    done: true,
+    beat: BEATS.length,
+    location: 'porch',
+    seen: [...PANEL_IDS],
+  })
+  assert.equal(done.chapter, 10)
+  assert.equal(done.plates, 14)
+  assert.equal(done.completed, true)
+  assert.equal(cardProgressLabel({ ...freshState(), done: true, seen: PANEL_IDS }, 'th'), 'บทที่ 10/10 · ภาพ 14/14')
+  assert.equal(cardProgressLabel({ ...freshState(), done: true, seen: PANEL_IDS }, 'en'), 'Chapter 10/10 · Plates 14/14')
+  assert.equal(cardProgress({ ...freshState(), seen: ['nope', 'title', 'title'] }).plates, 1)
 })
 
 test('mood and arrival side follow the story', () => {

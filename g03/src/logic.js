@@ -19,8 +19,10 @@ export const UI = {
   play: { th: 'เล่นเกม', en: 'Play' },
   cardsTitle: { th: 'เลือกเกม', en: 'Choose a game' },
   soonTitle: { th: 'ติดตามตอนต่อไป', en: 'Stay tuned' },
-  soonStamp: { th: 'ตอนต่อไป · COMING SOON', en: 'NEXT · COMING SOON' },
+  soonStamp: { th: 'ตอนที่ 2 · เร็วๆ นี้', en: 'Episode 2 · Coming Soon' },
   soonHint: { th: 'เรื่องเล่าตอนต่อไปเร็วๆ นี้', en: 'Next story coming soon' },
+  completed: { th: 'จบแล้ว', en: 'COMPLETED' },
+  firstWalk: { th: 'แตะพื้นเพื่อเดินไปคุย', en: 'Tap to walk & talk' },
   resume: { th: 'อ่านต่อ', en: 'Continue' },
   review: { th: 'เปิดหน้าจบ', en: 'Open the ending' },
   again: { th: 'เล่าใหม่', en: 'Tell it again' },
@@ -1567,4 +1569,29 @@ export function cardAction(state) {
   if (!state || state.done) return 'end'
   if (hasProgress(state)) return 'continue'
   return 'start'
+}
+
+export function cardProgress(state) {
+  const chapters = Object.keys(CHAPTERS)
+  const seen = cleanIdList(state?.seen, PANEL_IDS) || []
+  let chapter = 1
+  if (state?.done) chapter = chapters.length
+  else {
+    const beat = BEATS[Math.min(Math.max(0, state?.beat | 0), BEATS.length - 1)]
+    const index = chapters.indexOf(beat?.chapter)
+    chapter = index >= 0 ? index + 1 : 1
+  }
+  return {
+    chapter,
+    chapters: chapters.length,
+    plates: seen.length,
+    plateTotal: PANEL_IDS.length,
+    completed: !!state?.done,
+  }
+}
+
+export function cardProgressLabel(state, lang) {
+  const progress = cardProgress(state)
+  if (lang === 'en') return `Chapter ${progress.chapter}/${progress.chapters} · Plates ${progress.plates}/${progress.plateTotal}`
+  return `บทที่ ${progress.chapter}/${progress.chapters} · ภาพ ${progress.plates}/${progress.plateTotal}`
 }

@@ -102,6 +102,7 @@ export class PlayScene extends Phaser.Scene {
     else if (step.type === 'read' && step.beat.kind === 'comic') this.openComic(step.beat, { type: 'read' })
     else if (step.type === 'read') this.openSpeech(step.beat, { type: 'read' })
     else this.refreshMarker()
+    this.syncWalkPrompt()
 
     this.input.on('pointerdown', (pointer, over) => {
       if (this.breath?.phase === 'play') {
@@ -244,6 +245,12 @@ export class PlayScene extends Phaser.Scene {
     this.hintText = inkText(this, W / 2, 1236, '', 24, {
       originX: 0.5, originY: 0.5, depth: 1801, align: 'center', wrap: 640,
     })
+    this.hasWalked = this.readWalked()
+    this.walkPromptBack = this.add.rectangle(W / 2, 1128, 520, 56, PAPER).setStrokeStyle(3, INK_N).setScrollFactor(0).setDepth(1810).setVisible(false)
+    this.walkPrompt = inkText(this, W / 2, 1128, '', 24, {
+      originX: 0.5, originY: 0.5, depth: 1811, align: 'center', bold: true,
+    })
+    this.walkPrompt.setVisible(false)
     this.marker = this.add.circle(0, 0, 54, 0xb11212, 0).setStrokeStyle(7, 0xb11212).setDepth(3000).setVisible(false)
     this.tweens.add({ targets: this.marker, scale: 1.2, alpha: 0.35, yoyo: true, repeat: -1, duration: 680 })
     this.arrow = inkText(this, 660, 560, '▶', 54, {
@@ -371,6 +378,7 @@ export class PlayScene extends Phaser.Scene {
     this.hintText.setText(this.state.beat >= beatIndex('rifles') && this.state.beat < beatIndex('wake') && !this.pending
       ? `${hintText(this.state, lang)}\n${UI.hideHint[lang]}`
       : hintText(this.state, lang))
+    this.walkPrompt?.setText(UI.firstWalk[lang])
     this.playerLabel.setText(ACTORS.niwat[lang])
     for (const item of this.labels) {
       const value = item.textOf(lang)
@@ -470,6 +478,7 @@ export class PlayScene extends Phaser.Scene {
     this.setButton(this.cont, true)
     this.hintBar.setVisible(false)
     this.hintText.setVisible(false)
+    this.syncWalkPrompt()
   }
 
   closeSpeech() {
@@ -482,6 +491,7 @@ export class PlayScene extends Phaser.Scene {
     this.setButton(this.cont, false)
     this.hintBar.setVisible(true)
     this.hintText.setVisible(true)
+    this.syncWalkPrompt()
   }
 
   confirmSpeech() {
@@ -551,6 +561,7 @@ export class PlayScene extends Phaser.Scene {
     this.marker.setVisible(false)
     this.hintBar.setVisible(false)
     this.hintText.setVisible(false)
+    this.syncWalkPrompt()
     this.renderComic({ scare: true })
   }
 
@@ -1058,6 +1069,65 @@ export class PlayScene extends Phaser.Scene {
     this.player.setFlipX(flip)
   }
 
+  readWalked() {
+    try {
+      return localStorage.getItem('g03-walked') === '1'
+    } catch {
+      return false
+    }
+  }
+
+  markWalked() {
+    if (this.hasWalked) return
+    this.hasWalked = true
+    try {
+      localStorage.setItem('g03-walked', '1')
+    } catch {
+      /* private mode still hides the prompt for this visit */
+    }
+    this.fadeWalkPrompt()
+  }
+
+  fadeWalkPrompt() {
+    this.walkPromptTween?.stop()
+    this.walkPromptTween = null
+    if (!this.walkPrompt?.visible) return
+    if (this.reducedMotion) {
+      this.walkPrompt.setVisible(false)
+      this.walkPromptBack.setVisible(false)
+      return
+    }
+    this.tweens.add({
+      targets: [this.walkPrompt, this.walkPromptBack],
+      alpha: 0,
+      duration: 220,
+      onComplete: () => {
+        this.walkPrompt.setVisible(false).setAlpha(1)
+        this.walkPromptBack.setVisible(false).setAlpha(1)
+      },
+    })
+  }
+
+  syncWalkPrompt() {
+    if (!this.walkPrompt) return
+    const show = !this.hasWalked && !this.pending && !this.comicOpen && !this.breath && !this.menuOpen && !this.askOpen
+    this.walkPrompt.setText(UI.firstWalk[this.state.lang])
+    this.walkPromptTween?.stop()
+    this.walkPromptTween = null
+    this.walkPrompt.setAlpha(1)
+    this.walkPromptBack.setAlpha(1)
+    this.walkPrompt.setVisible(show)
+    this.walkPromptBack.setVisible(show)
+    if (!show || this.reducedMotion) return
+    this.walkPromptTween = this.tweens.add({
+      targets: [this.walkPrompt, this.walkPromptBack],
+      alpha: 0.72,
+      duration: 700,
+      yoyo: true,
+      repeat: -1,
+    })
+  }
+
   walkTo(x, done) {
     const bounds = walkBounds(this.state)
     const dest = Phaser.Math.Clamp(x, bounds.min, bounds.max)
@@ -1065,6 +1135,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.walkTween) this.walkTween.stop()
     this.face(dest)
     this.walkStarted = this.time.now
+    this.markWalked()
     if (Math.abs(dest - this.player.x) < 10) {
       this.walking = false
       done?.()
@@ -1152,6 +1223,7 @@ export class PlayScene extends Phaser.Scene {
     this.setButton(this.menuTitleBtn, true)
     this.setButton(this.menuClose, true)
     this.paintMenu()
+    this.syncWalkPrompt()
   }
 
   closeMenu() {
@@ -1163,6 +1235,7 @@ export class PlayScene extends Phaser.Scene {
     this.setButton(this.menuRestart, false)
     this.setButton(this.menuTitleBtn, false)
     this.setButton(this.menuClose, false)
+    this.syncWalkPrompt()
   }
 
   paintMenu() {
