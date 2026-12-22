@@ -9,6 +9,7 @@ import {
   STARTS,
   UI,
   arrivalX,
+  atmosphereFor,
   baitHigh,
   beatIndex,
   canTravel,
@@ -36,6 +37,7 @@ import {
   stepBreath,
   t,
   walkBounds,
+  walkContact,
   walkFrameIndex,
   worldWidth,
 } from '../logic.js'
@@ -85,6 +87,7 @@ export class PlayScene extends Phaser.Scene {
     this.capHome = 908
 
     this.drawBackground()
+    this.buildAtmosphere()
     this.spawnPlayer()
     this.placeSpots()
     this.buildHud()
@@ -94,6 +97,7 @@ export class PlayScene extends Phaser.Scene {
     this.refreshCopy()
     this.audio.setMuted(this.state.mute)
     this.audio.setMood(moodFor(this.state))
+    this.syncAtmosphere()
 
     this.heldPointers = new Set()
     this.holdingBreath = false
@@ -141,6 +145,121 @@ export class PlayScene extends Phaser.Scene {
     if (this.locationId === 'bait' && baitHigh(this.state)) return 520
     if (this.state.spawnFrom) return arrivalX(this.locationId, this.state.spawnFrom)
     return STARTS[this.locationId] || 480
+  }
+
+  buildAtmosphere() {
+    this.air = atmosphereFor(moodFor(this.state))
+    this.airShade = this.add.graphics().setScrollFactor(0).setDepth(1580)
+    this.atmo = this.add.graphics().setScrollFactor(0).setDepth(1590)
+    this.motes = []
+    this.mist = []
+    this.seedAtmosphere()
+  }
+
+  syncAtmosphere() {
+    const next = atmosphereFor(moodFor(this.state))
+    if (next === this.air && (this.motes.length || this.mist.length)) return
+    this.air = next
+    this.seedAtmosphere()
+  }
+
+  seedAtmosphere() {
+    this.motes = []
+    this.mist = []
+    if (this.air === 'mist') {
+      for (let i = 0; i < 4; i++) {
+        this.mist.push({
+          x: i * 220,
+          y: 980 + i * 28,
+          w: 280 + i * 30,
+          h: 18,
+          speed: 8 + i * 2,
+        })
+      }
+      return
+    }
+    const count = this.air === 'lantern' ? 16 : 14
+    for (let i = 0; i < count; i++) {
+      this.motes.push({
+        x: (i * 97) % W,
+        y: 220 + ((i * 73) % 860),
+        r: this.air === 'lantern' ? 1.4 + (i % 3) * 0.4 : 1.6 + (i % 2),
+        vx: this.air === 'lantern' ? -6 - (i % 4) : 4 + (i % 5),
+        vy: this.air === 'lantern' ? -10 - (i % 5) : 6 + (i % 4),
+        ember: this.air === 'lantern' && i % 4 === 0,
+      })
+    }
+  }
+
+  stepAtmosphere(delta) {
+    if (!this.atmo) return
+    const dt = this.reducedMotion ? 0 : Math.min(0.05, (delta || 16) / 1000)
+    this.atmo.clear()
+    this.airShade.clear()
+    if (this.air === 'mist') {
+      this.atmo.fillStyle(0x111111, 0.07)
+      for (const band of this.mist) {
+        band.x += band.speed * dt
+        if (band.x > W + 40) band.x = -band.w
+        this.atmo.fillEllipse(band.x, band.y, band.w, band.h)
+      }
+      return
+    }
+    if (this.air === 'lantern') {
+      const flicker = this.reducedMotion ? 0.16 : 0.12 + Math.sin(this.time.now / 180) * 0.04
+      this.airShade.fillStyle(0x0a0a0a, flicker)
+      this.airShade.fillRect(0, 164, W, 70)
+      this.airShade.fillRect(0, 1080, W, 110)
+      this.airShade.fillRect(0, 164, 46, 1020)
+      this.airShade.fillRect(W - 46, 164, 46, 1020)
+      const glow = this.reducedMotion ? 0.05 : 0.035 + Math.sin(this.time.now / 140) * 0.02
+      this.airShade.fillStyle(0xe0a045, glow)
+      this.airShade.fillCircle(W / 2, 1040, 160)
+    }
+    for (const mote of this.motes) {
+      mote.x += mote.vx * dt
+      mote.y += mote.vy * dt
+      if (mote.x < -8) mote.x = W + 8
+      if (mote.x > W + 8) mote.x = -8
+      if (mote.y < 180) mote.y = 1080
+      if (mote.y > 1100) mote.y = 200
+      const color = mote.ember ? 0xe0a045 : this.air === 'lantern' ? 0x111111 : 0xf4f1ea
+      const alpha = mote.ember ? 0.28 : this.air === 'lantern' ? 0.22 : 0.2
+      this.atmo.fillStyle(color, alpha)
+      this.atmo.fillCircle(mote.x, mote.y, mote.r)
+    }
+  }
+
+  stepWalkContact() {
+    if (!this.walking) {
+      this.lastWalkFrame = -1
+      return
+    }
+    const frame = walkFrameIndex(this.time.now - (this.walkStarted || 0))
+    if (frame === this.lastWalkFrame) return
+    this.lastWalkFrame = frame
+    if (!walkContact(frame)) return
+    this.audio.footstep()
+    this.puffInk()
+  }
+
+  puffInk() {
+    if (this.reducedMotion || !this.player) return
+    const x = this.player.x
+    const y = GROUND - 6
+    for (let i = 0; i < 4; i++) {
+      const puff = this.add.circle(x + (i - 1.5) * 14, y, 7 + (i % 2) * 2, i % 2 ? 0xf4f1ea : 0x111111, 0.55)
+        .setDepth(GROUND + 1)
+      this.tweens.add({
+        targets: puff,
+        y: y - 22 - i * 6,
+        x: puff.x + (i - 1.5) * 8,
+        alpha: 0,
+        scale: 1.8,
+        duration: 320,
+        onComplete: () => puff.destroy(),
+      })
+    }
   }
 
   spawnPlayer() {
@@ -528,6 +647,7 @@ export class PlayScene extends Phaser.Scene {
 
   afterProgress() {
     this.audio.setMood(moodFor(this.state))
+    this.syncAtmosphere()
     if (this.state.done) {
       this.scene.start('end')
       return
@@ -1285,6 +1405,8 @@ export class PlayScene extends Phaser.Scene {
     this.cameras.main.scrollY = 0
     this.player.y = GROUND
     this.syncPose()
+    this.stepWalkContact()
+    this.stepAtmosphere(_delta)
     const labelY = this.player.y - this.player.displayHeight - 36
     this.playerLabel.setPosition(this.player.x, labelY)
     this.playerBack.setPosition(this.player.x, labelY)

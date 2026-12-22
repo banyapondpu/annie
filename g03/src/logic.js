@@ -902,6 +902,16 @@ export function walkFrameIndex(elapsedMs, frameMs = WALK_FRAME_MS, count = WALK_
   return Math.floor(elapsed / step) % frames
 }
 
+export function walkContact(frame) {
+  return frame === 0 || frame === 2
+}
+
+export function atmosphereFor(mood) {
+  if (mood === 'dusk' || mood === 'forest') return 'mist'
+  if (mood === 'night' || mood === 'horror') return 'lantern'
+  return 'dust'
+}
+
 export function faceLeft(fromX, toX) {
   return toX < fromX
 }

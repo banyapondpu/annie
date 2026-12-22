@@ -144,6 +144,10 @@ export function createAudio() {
       noiseHit(0.018, 3200, 0.012)
       blip(2100, 0.012, 'triangle', 0.012)
     },
+    footstep() {
+      noiseHit(0.035, 240, 0.028)
+      blip(86, 0.045, 'triangle', 0.03)
+    },
     breath() {
       noiseHit(0.28, 420, 0.045)
       blip(160, 0.22, 'sine', 0.03)

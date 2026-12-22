@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { DRAW, panelFile } from './art.js'
 import {
@@ -13,6 +13,7 @@ import {
   UI,
   HAPTICS_KEY,
   arrivalX,
+  atmosphereFor,
   baitHigh,
   beatStrings,
   canTravel,
@@ -47,6 +48,7 @@ import {
   cardProgressLabel,
   faceLeft,
   graphemes,
+  walkContact,
   walkFrameIndex,
   t,
   typeSlice,
@@ -466,6 +468,27 @@ test('the story card reports chapter and plate progress', () => {
   assert.equal(cardProgressLabel({ ...freshState(), done: true, seen: PANEL_IDS }, 'th'), 'บทที่ 10/10 · ภาพ 14/14')
   assert.equal(cardProgressLabel({ ...freshState(), done: true, seen: PANEL_IDS }, 'en'), 'Chapter 10/10 · Plates 14/14')
   assert.equal(cardProgress({ ...freshState(), seen: ['nope', 'title', 'title'] }).plates, 1)
+})
+
+test('atmosphere and walk contact follow the mood and the stride', () => {
+  assert.equal(atmosphereFor('day'), 'dust')
+  assert.equal(atmosphereFor('end'), 'dust')
+  assert.equal(atmosphereFor('dusk'), 'mist')
+  assert.equal(atmosphereFor('forest'), 'mist')
+  assert.equal(atmosphereFor('night'), 'lantern')
+  assert.equal(atmosphereFor('horror'), 'lantern')
+  assert.equal(walkContact(0), true)
+  assert.equal(walkContact(1), false)
+  assert.equal(walkContact(2), true)
+  assert.equal(walkContact(3), false)
+  const html = readFileSync(fileURLToPath(new URL('../index.html', import.meta.url)), 'utf8')
+  assert.match(html, /property="og:image" content="https:\/\/annie-g03\.vercel\.app\/og-cover\.png"/)
+  assert.match(html, /property="og:image:width" content="1200"/)
+  assert.match(html, /property="og:image:height" content="630"/)
+  assert.match(html, /property="og:url" content="https:\/\/annie-g03\.vercel\.app\/"/)
+  assert.match(html, /name="twitter:image" content="https:\/\/annie-g03\.vercel\.app\/og-cover\.png"/)
+  assert.match(html, /rel="manifest" href="\.\/manifest\.webmanifest"/)
+  assert.match(html, /rel="apple-touch-icon" href="\.\/icon-192\.png"/)
 })
 
 test('mood and arrival side follow the story', () => {
