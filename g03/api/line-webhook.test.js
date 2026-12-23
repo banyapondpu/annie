@@ -136,4 +136,15 @@ test('message and follow events reply with the play card', async () => {
   assert.equal(web.messages[0].contents.footer.contents[0].action.uri, 'https://annie-g03.vercel.app/g03/')
   const built = buildPlayFlexMessage('https://annie-g03.vercel.app/g03/')
   assert.equal(built.contents.footer.contents[0].action.label, 'เล่นเลย · Play Now')
+  assert.equal(built.contents.hero.type, 'image')
+  assert.equal(built.contents.hero.url, 'https://annie-g03.vercel.app/og-cover.png')
+  assert.equal(built.contents.hero.size, 'full')
+  assert.equal(built.contents.hero.aspectRatio, '1200:630')
+  assert.equal(built.contents.hero.aspectMode, 'cover')
+  assert.deepEqual(built.contents.hero.action, {
+    type: 'uri',
+    uri: 'https://annie-g03.vercel.app/g03/',
+  })
+  assert.equal(first.messages[0].contents.hero.url, 'https://annie-g03.vercel.app/og-cover.png')
+  assert.equal(first.messages[0].contents.hero.action.uri, 'https://liff.line.me/200999-Play')
 })

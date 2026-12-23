@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { createAudio } from '../audio.js'
 import { shareGameResult } from '../line/liff.ts'
-import { BEATS, SOURCE_CREDIT, UI, restartState, saveGame, t } from '../logic.js'
+import { BEATS, SOURCE_CREDIT, UI, buildShareMessage, endingSummary, restartState, saveGame, t } from '../logic.js'
 import { H, W, addLangSound, inkText, paperButton } from '../ui.js'
 
 export class EndScene extends Phaser.Scene {
@@ -14,19 +14,36 @@ export class EndScene extends Phaser.Scene {
     this.registry.set('audio', this.audio)
     this.state = this.registry.get('state')
     this.add.rectangle(W / 2, H / 2, W, H, 0x0a0a0a)
-    const art = this.add.image(W / 2, 400, 'comic-merit')
-    art.setScale(Math.min(640 / art.width, 420 / art.height))
 
-    this.heading = inkText(this, W / 2, 130, '', 40, { originX: 0.5, bold: true, depth: 4, align: 'center', color: '#f3f3f0' })
+    this.heading = inkText(this, W / 2, 118, '', 36, {
+      originX: 0.5, originY: 0, bold: true, depth: 4, align: 'center', color: '#f3f3f0',
+    })
+    this.art = this.add.image(W / 2, 300, 'comic-merit').setDepth(2)
+    this.art.setScale(Math.min(600 / this.art.width, 280 / this.art.height))
+
+    this.stamp = this.add.rectangle(W / 2, 500, 640, 96, 0x0b0b0d).setStrokeStyle(4, 0xc81e2b).setDepth(3)
+    this.survival = inkText(this, W / 2, 468, '', 24, {
+      originX: 0.5, originY: 0, depth: 4, bold: true, align: 'center', wrap: 600, color: '#c81e2b',
+    })
+    this.progress = inkText(this, W / 2, 508, '', 20, {
+      originX: 0.5, originY: 0, depth: 4, align: 'center', wrap: 600, color: '#f3f3f0',
+    })
+
     const moral = BEATS[BEATS.length - 1].pages[0].text
-    this.moral = inkText(this, 48, 640, '', 28, { depth: 4, wrap: 624, leading: 8, color: '#f3f3f0' })
-    this.creditTh = inkText(this, W / 2, 900, SOURCE_CREDIT.th, 22, { originX: 0.5, depth: 4, align: 'center', wrap: 640, color: '#f3f3f0' })
-    this.creditEn = inkText(this, W / 2, 948, SOURCE_CREDIT.en, 20, { originX: 0.5, depth: 4, align: 'center', wrap: 640, color: '#e0a045' })
-    this.again = paperButton(this, W / 2, 1004, 460, 72, '', () => this.replay(), 6)
-    this.chaptersBtn = paperButton(this, 200, 1096, 300, 68, '', () => this.openArchive('chapters'), 6)
-    this.galleryBtn = paperButton(this, 520, 1096, 300, 68, '', () => this.openArchive('gallery'), 6)
-    this.home = paperButton(this, 200, 1188, 300, 68, '', () => this.scene.start('title'), 6)
-    this.shareBtn = paperButton(this, 520, 1188, 300, 68, '', () => this.shareEnding(), 6)
+    this.moral = inkText(this, W / 2, 580, '', 24, {
+      originX: 0.5, originY: 0, depth: 4, align: 'center', wrap: 624, leading: 6, color: '#f3f3f0',
+    })
+    this.creditTh = inkText(this, W / 2, 700, SOURCE_CREDIT.th, 20, {
+      originX: 0.5, originY: 0, depth: 4, align: 'center', wrap: 640, color: '#f3f3f0',
+    })
+    this.creditEn = inkText(this, W / 2, 740, SOURCE_CREDIT.en, 18, {
+      originX: 0.5, originY: 0, depth: 4, align: 'center', wrap: 640, color: '#e0a045',
+    })
+    this.again = paperButton(this, W / 2, 860, 460, 64, '', () => this.replay(), 6)
+    this.chaptersBtn = paperButton(this, 200, 948, 300, 60, '', () => this.openArchive('chapters'), 6)
+    this.galleryBtn = paperButton(this, 520, 948, 300, 60, '', () => this.openArchive('gallery'), 6)
+    this.home = paperButton(this, 200, 1032, 300, 60, '', () => this.scene.start('title'), 6)
+    this.shareBtn = paperButton(this, 520, 1032, 300, 60, '', () => this.shareEnding(), 6)
     this.shareHold = false
     this.moralPair = moral
     this.chrome = addLangSound(this, {
@@ -45,19 +62,57 @@ export class EndScene extends Phaser.Scene {
   refresh() {
     const lang = this.state.lang
     this.heading.setText(UI.theEnd[lang])
+    const summary = endingSummary(this.state, lang).split('\n')
+    this.survival.setText(summary[0] || '')
+    this.progress.setText(summary[1] || '')
     this.moral.setText(t(this.moralPair, lang))
+    this.creditTh.setText(SOURCE_CREDIT.th)
+    this.creditEn.setText(SOURCE_CREDIT.en)
     this.again.setLabel(UI.again[lang])
     this.chaptersBtn.setLabel(UI.chapters[lang])
     this.galleryBtn.setLabel(UI.gallery[lang])
     this.home.setLabel(UI.toTitle[lang])
     if (!this.shareHold) this.shareBtn.setLabel(UI.share[lang])
+    this.layoutEnd()
     this.chrome.paint()
+  }
+
+  layoutEnd() {
+    const artTop = 168
+    this.art.setY(artTop + this.art.displayHeight / 2)
+    let y = this.art.y + this.art.displayHeight / 2 + 16
+    const stampH = Math.max(88, this.survival.height + this.progress.height + 28)
+    this.stamp.setPosition(W / 2, y + stampH / 2)
+    this.stamp.setSize(640, stampH)
+    this.survival.setY(y + 12)
+    this.progress.setY(y + 16 + this.survival.height)
+    y += stampH + 16
+    this.moral.setY(y)
+    y += this.moral.height + 14
+    this.creditTh.setY(y)
+    y += this.creditTh.height + 6
+    this.creditEn.setY(y)
+    y += this.creditEn.height + 22
+
+    const againY = y + 32
+    this.placeButton(this.again, W / 2, againY)
+    const rowY = againY + 84
+    this.placeButton(this.chaptersBtn, 200, rowY)
+    this.placeButton(this.galleryBtn, 520, rowY)
+    const lastY = rowY + 80
+    this.placeButton(this.home, 200, lastY)
+    this.placeButton(this.shareBtn, 520, lastY)
+  }
+
+  placeButton(button, x, y) {
+    button.rect.setPosition(x, y)
+    button.text.setPosition(x, y)
   }
 
   async shareEnding() {
     this.audio.unlock()
     const lang = this.state.lang
-    const message = `${UI.title[lang]}\n${t(this.moralPair, lang)}`
+    const message = buildShareMessage(this.state, this.moralPair, lang)
     const url = typeof location !== 'undefined' ? `${location.origin}${location.pathname}` : undefined
     const result = await shareGameResult(message, url)
     if (!result.ok) return
@@ -121,6 +176,7 @@ export class EndScene extends Phaser.Scene {
       objectivePoint: () => scene.objectivePoint(),
       busy: () => false,
       beatId: () => 'done',
+      summary: () => endingSummary(scene.state, scene.state.lang),
     }
   }
 }

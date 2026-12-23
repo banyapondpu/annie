@@ -1605,3 +1605,36 @@ export function cardProgressLabel(state, lang) {
   if (lang === 'en') return `Chapter ${progress.chapter}/${progress.chapters} · Plates ${progress.plates}/${progress.plateTotal}`
   return `บทที่ ${progress.chapter}/${progress.chapters} · ภาพ ${progress.plates}/${progress.plateTotal}`
 }
+
+function unlockedProgress(state) {
+  const chapters = cleanIdList(state?.chapters, CHAPTER_IDS) || []
+  const plates = cleanIdList(state?.seen, PANEL_IDS) || []
+  return {
+    chapters: chapters.length,
+    chapterTotal: CHAPTER_IDS.length,
+    plates: plates.length,
+    plateTotal: PANEL_IDS.length,
+  }
+}
+
+export function endingSummary(state, lang) {
+  const fails = Math.max(0, state?.breathFails | 0)
+  const progress = unlockedProgress(state)
+  let survival
+  if (fails <= 0) {
+    survival = lang === 'en' ? 'Survived on the first breath' : 'กลั้นหายใจผ่านในครั้งเดียว'
+  } else if (fails <= 2) {
+    survival = lang === 'en' ? `Barely escaped (${fails} misses)` : `รอดหวุดหวิด (พลาด ${fails} ครั้ง)`
+  } else {
+    survival = lang === 'en' ? `By the skin of your teeth (${fails} misses)` : `เฉียดคมเขี้ยว (พลาด ${fails} ครั้ง)`
+  }
+  const line = lang === 'en'
+    ? `Chapters ${progress.chapters}/${progress.chapterTotal} · Plates ${progress.plates}/${progress.plateTotal}`
+    : `บท ${progress.chapters}/${progress.chapterTotal} · ภาพ ${progress.plates}/${progress.plateTotal}`
+  return `${survival}\n${line}`
+}
+
+export function buildShareMessage(state, moralPair, lang) {
+  const moral = t(moralPair, lang)
+  return `${UI.title[lang]}\n${UI.theEnd[lang]}\n${endingSummary(state, lang)}\n${moral}`
+}

@@ -38,6 +38,17 @@ export function buildPlayFlexMessage(gameUrl) {
         body: { backgroundColor: '#0B0B0D' },
         footer: { backgroundColor: '#0B0B0D' },
       },
+      hero: {
+        type: 'image',
+        url: 'https://annie-g03.vercel.app/og-cover.png',
+        size: 'full',
+        aspectRatio: '1200:630',
+        aspectMode: 'cover',
+        action: {
+          type: 'uri',
+          uri: gameUrl,
+        },
+      },
       header: {
         type: 'box',
         layout: 'vertical',

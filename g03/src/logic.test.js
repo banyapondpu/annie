@@ -45,7 +45,9 @@ import {
   WALK_FRAME_MS,
   cardAction,
   cardProgress,
+  buildShareMessage,
   cardProgressLabel,
+  endingSummary,
   faceLeft,
   graphemes,
   walkContact,
@@ -489,6 +491,42 @@ test('atmosphere and walk contact follow the mood and the stride', () => {
   assert.match(html, /name="twitter:image" content="https:\/\/annie-g03\.vercel\.app\/og-cover\.png"/)
   assert.match(html, /rel="manifest" href="\.\/manifest\.webmanifest"/)
   assert.match(html, /rel="apple-touch-icon" href="\.\/icon-192\.png"/)
+})
+
+test('the ending summary names the breath and the unlocked progress', () => {
+  const finished = {
+    ...freshState(),
+    done: true,
+    breathFails: 0,
+    chapters: Object.keys(CHAPTERS),
+    seen: [...PANEL_IDS],
+  }
+  assert.equal(
+    endingSummary(finished, 'th'),
+    'กลั้นหายใจผ่านในครั้งเดียว\nบท 10/10 · ภาพ 14/14',
+  )
+  assert.equal(
+    endingSummary(finished, 'en'),
+    'Survived on the first breath\nChapters 10/10 · Plates 14/14',
+  )
+  assert.equal(endingSummary({ ...finished, breathFails: 1 }, 'th'), 'รอดหวุดหวิด (พลาด 1 ครั้ง)\nบท 10/10 · ภาพ 14/14')
+  assert.equal(endingSummary({ ...finished, breathFails: 2 }, 'en'), 'Barely escaped (2 misses)\nChapters 10/10 · Plates 14/14')
+  assert.equal(endingSummary({ ...finished, breathFails: 3 }, 'th'), 'เฉียดคมเขี้ยว (พลาด 3 ครั้ง)\nบท 10/10 · ภาพ 14/14')
+  assert.equal(endingSummary({ ...finished, breathFails: 5 }, 'en'), 'By the skin of your teeth (5 misses)\nChapters 10/10 · Plates 14/14')
+
+  const moral = BEATS[BEATS.length - 1].pages[0].text
+  const th = buildShareMessage({ ...finished, breathFails: 1 }, moral, 'th')
+  const en = buildShareMessage({ ...finished, breathFails: 1 }, moral, 'en')
+  assert.match(th, /ศพล่อเสือ/)
+  assert.match(th, /จบเรื่อง/)
+  assert.match(th, /รอดหวุดหวิด \(พลาด 1 ครั้ง\)/)
+  assert.match(th, /บท 10\/10 · ภาพ 14\/14/)
+  assert.match(th, /ความดีและความชั่ว/)
+  assert.match(en, /Sop Lor Suea/)
+  assert.match(en, /End of the tale/)
+  assert.match(en, /Barely escaped \(1 misses\)/)
+  assert.match(en, /Chapters 10\/10 · Plates 14\/14/)
+  assert.match(en, /Good and evil come from what we ourselves do/)
 })
 
 test('mood and arrival side follow the story', () => {
