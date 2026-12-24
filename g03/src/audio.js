@@ -148,6 +148,15 @@ export function createAudio() {
       noiseHit(0.035, 240, 0.028)
       blip(86, 0.045, 'triangle', 0.03)
     },
+    lantern() {
+      noiseHit(0.08, 180, 0.03)
+      blip(140, 0.07, 'sine', 0.025)
+    },
+    clue() {
+      blip(520, 0.08, 'square', 0.04)
+      blip(180, 0.16, 'triangle', 0.035)
+      noiseHit(0.12, 900, 0.04)
+    },
     breath() {
       noiseHit(0.28, 420, 0.045)
       blip(160, 0.22, 'sine', 0.03)

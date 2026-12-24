@@ -7,6 +7,7 @@ import {
   ACTORS,
   BEATS,
   CHAPTERS,
+  CLUE_IDS,
   HOTSPOTS,
   PANEL_IDS,
   SOURCE_CREDIT,
@@ -34,6 +35,7 @@ import {
   galleryEntries,
   isChapterUnlocked,
   jumpToChapterState,
+  recordClue,
   recordReachedChapter,
   recordSeenPanel,
   restartState,
@@ -145,7 +147,9 @@ test('the hide cannot be climbed down, and the shot wakes him on the porch', () 
       ? { type: 'go', to: step.to }
       : step.type === 'read'
         ? { type: 'read' }
-        : { type: 'act', hotspot: step.hotspot })
+        : step.type === 'hunt'
+          ? { type: 'hunt' }
+          : { type: 'act', hotspot: step.hotspot })
   }
   assert.equal(baitHigh(state), true)
   assert.equal(canTravel(state, 'path'), false)
@@ -168,6 +172,7 @@ test('save and load round-trip the language, mute, and place', () => {
     breathFails: 0,
     seen: ['title', 'stretcher'],
     chapters: ['dusk', 'morning'],
+    cluesFound: [],
   }
   saveGame(storage, state)
   assert.deepEqual(loadGame(storage), state)
@@ -290,6 +295,7 @@ test('old saves gain chapters and panels without losing the place', () => {
   assert.equal(loaded.mute, false)
   assert.equal(loaded.haptics, true)
   assert.equal(loaded.breathFails, 1)
+  assert.deepEqual(loaded.cluesFound, [])
   assert.equal(loaded.done, false)
   assert.ok(loaded.chapters.includes('dusk'))
   assert.ok(loaded.chapters.includes('painted'))
@@ -503,16 +509,24 @@ test('the ending summary names the breath and the unlocked progress', () => {
   }
   assert.equal(
     endingSummary(finished, 'th'),
-    'กลั้นหายใจผ่านในครั้งเดียว\nบท 10/10 · ภาพ 14/14',
+    'กลั้นหายใจผ่านในครั้งเดียว\nบท 10/10 · ภาพ 14/14 · เบาะแส 0/3',
   )
   assert.equal(
     endingSummary(finished, 'en'),
-    'Survived on the first breath\nChapters 10/10 · Plates 14/14',
+    'Survived on the first breath\nChapters 10/10 · Plates 14/14 · Clues 0/3',
   )
-  assert.equal(endingSummary({ ...finished, breathFails: 1 }, 'th'), 'รอดหวุดหวิด (พลาด 1 ครั้ง)\nบท 10/10 · ภาพ 14/14')
-  assert.equal(endingSummary({ ...finished, breathFails: 2 }, 'en'), 'Barely escaped (2 misses)\nChapters 10/10 · Plates 14/14')
-  assert.equal(endingSummary({ ...finished, breathFails: 3 }, 'th'), 'เฉียดคมเขี้ยว (พลาด 3 ครั้ง)\nบท 10/10 · ภาพ 14/14')
-  assert.equal(endingSummary({ ...finished, breathFails: 5 }, 'en'), 'By the skin of your teeth (5 misses)\nChapters 10/10 · Plates 14/14')
+  assert.equal(endingSummary({ ...finished, breathFails: 1 }, 'th'), 'รอดหวุดหวิด (พลาด 1 ครั้ง)\nบท 10/10 · ภาพ 14/14 · เบาะแส 0/3')
+  assert.equal(endingSummary({ ...finished, breathFails: 2 }, 'en'), 'Barely escaped (2 misses)\nChapters 10/10 · Plates 14/14 · Clues 0/3')
+  assert.equal(endingSummary({ ...finished, breathFails: 3 }, 'th'), 'เฉียดคมเขี้ยว (พลาด 3 ครั้ง)\nบท 10/10 · ภาพ 14/14 · เบาะแส 0/3')
+  assert.equal(endingSummary({ ...finished, breathFails: 5 }, 'en'), 'By the skin of your teeth (5 misses)\nChapters 10/10 · Plates 14/14 · Clues 0/3')
+  assert.equal(
+    endingSummary({ ...finished, cluesFound: ['corpse-mark', 'tiger-tracks', 'corpse-mark', 'nope'] }, 'th'),
+    'กลั้นหายใจผ่านในครั้งเดียว\nบท 10/10 · ภาพ 14/14 · เบาะแส 2/3',
+  )
+  assert.equal(
+    endingSummary({ ...finished, cluesFound: [...CLUE_IDS] }, 'en'),
+    'Survived on the first breath\nChapters 10/10 · Plates 14/14 · Clues 3/3',
+  )
 
   const moral = BEATS[BEATS.length - 1].pages[0].text
   const th = buildShareMessage({ ...finished, breathFails: 1 }, moral, 'th')
@@ -520,13 +534,35 @@ test('the ending summary names the breath and the unlocked progress', () => {
   assert.match(th, /ศพล่อเสือ/)
   assert.match(th, /จบเรื่อง/)
   assert.match(th, /รอดหวุดหวิด \(พลาด 1 ครั้ง\)/)
-  assert.match(th, /บท 10\/10 · ภาพ 14\/14/)
+  assert.match(th, /บท 10\/10 · ภาพ 14\/14 · เบาะแส 0\/3/)
   assert.match(th, /ความดีและความชั่ว/)
   assert.match(en, /Sop Lor Suea/)
   assert.match(en, /End of the tale/)
   assert.match(en, /Barely escaped \(1 misses\)/)
-  assert.match(en, /Chapters 10\/10 · Plates 14\/14/)
+  assert.match(en, /Chapters 10\/10 · Plates 14\/14 · Clues 0\/3/)
   assert.match(en, /Good and evil come from what we ourselves do/)
+})
+
+test('clues persist, dedupe, and ignore unknown ids', () => {
+  assert.deepEqual(CLUE_IDS, ['tiger-tracks', 'snapped-thread', 'corpse-mark'])
+  assert.deepEqual(freshState().cluesFound, [])
+  assert.deepEqual(freshState({ cluesFound: ['tiger-tracks', 'tiger-tracks', 'nope', 'corpse-mark'] }).cluesFound, ['tiger-tracks', 'corpse-mark'])
+  let state = freshState()
+  assert.equal(recordClue(state, 'nope'), state)
+  state = recordClue(state, 'snapped-thread')
+  state = recordClue(state, 'snapped-thread')
+  assert.deepEqual(state.cluesFound, ['snapped-thread'])
+  const storage = memory()
+  saveGame(storage, state)
+  assert.deepEqual(loadGame(storage).cluesFound, ['snapped-thread'])
+  const jumped = jumpToChapterState(recordReachedChapter(state, 'hide'), 'hide')
+  assert.equal(BEATS[jumped.beat].id, 'lantern')
+  assert.deepEqual(jumped.cluesFound, ['snapped-thread'])
+  assert.deepEqual(restartState(state).cluesFound, [])
+  const hunt = nextStep({ ...freshState(), beat: BEATS.findIndex((beat) => beat.id === 'lantern'), location: 'bait' })
+  assert.equal(hunt.type, 'hunt')
+  const after = confirm({ ...freshState(), beat: BEATS.findIndex((beat) => beat.id === 'lantern'), location: 'bait' }, { type: 'hunt' })
+  assert.equal(BEATS[after.beat].id, 'rifles')
 })
 
 test('mood and arrival side follow the story', () => {

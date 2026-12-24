@@ -4,6 +4,8 @@ import { createAudio } from '../audio.js'
 import {
   ACTORS,
   BEATS,
+  CLUE_IDS,
+  CLUES,
   HOTSPOTS,
   LOCATIONS,
   STARTS,
@@ -21,6 +23,7 @@ import {
   createBreath,
   freshState,
   graphemes,
+  recordClue,
   recordReachedChapter,
   recordSeenPanel,
   restartState,
@@ -94,6 +97,7 @@ export class PlayScene extends Phaser.Scene {
     this.buildSpeech()
     this.buildComic()
     this.buildMenu()
+    this.buildHunt()
     this.refreshCopy()
     this.audio.setMuted(this.state.mute)
     this.audio.setMood(moodFor(this.state))
@@ -102,7 +106,8 @@ export class PlayScene extends Phaser.Scene {
     this.heldPointers = new Set()
     this.holdingBreath = false
     const step = nextStep(this.state)
-    if (step.type === 'act' && step.beat?.id === 'shot') this.openComic(step.beat, { type: 'act', hotspot: step.hotspot })
+    if (step.type === 'hunt') this.openHunt()
+    else if (step.type === 'act' && step.beat?.id === 'shot') this.openComic(step.beat, { type: 'act', hotspot: step.hotspot })
     else if (step.type === 'read' && step.beat.kind === 'comic') this.openComic(step.beat, { type: 'read' })
     else if (step.type === 'read') this.openSpeech(step.beat, { type: 'read' })
     else this.refreshMarker()
@@ -118,10 +123,14 @@ export class PlayScene extends Phaser.Scene {
     const release = (pointer) => {
       this.heldPointers.delete(pointer.id)
       this.holdingBreath = this.heldPointers.size > 0
+      this.releaseHunt(pointer)
     }
     this.input.on('pointerup', release)
     this.input.on('pointerupoutside', release)
-    this.input.on('pointermove', (pointer) => this.onDrag(pointer))
+    this.input.on('pointermove', (pointer) => {
+      this.onDrag(pointer)
+      this.moveLantern(pointer)
+    })
     this.noteArchive()
     this.publish()
     if (this.state.spawnFrom) {
@@ -498,6 +507,7 @@ export class PlayScene extends Phaser.Scene {
       ? `${hintText(this.state, lang)}\n${UI.hideHint[lang]}`
       : hintText(this.state, lang))
     this.walkPrompt?.setText(UI.firstWalk[lang])
+    if (this.huntOpen) this.paintHunt()
     this.playerLabel.setText(ACTORS.niwat[lang])
     for (const item of this.labels) {
       const value = item.textOf(lang)
@@ -658,7 +668,8 @@ export class PlayScene extends Phaser.Scene {
     }
     const step = nextStep(this.state)
     this.refreshCopy()
-    if (step.type === 'read' && step.beat.kind === 'comic') this.openComic(step.beat, { type: 'read' })
+    if (step.type === 'hunt') this.openHunt()
+    else if (step.type === 'read' && step.beat.kind === 'comic') this.openComic(step.beat, { type: 'read' })
     else if (step.type === 'read') this.openSpeech(step.beat, { type: 'read' })
     else this.refreshMarker()
     this.noteArchive()
@@ -1105,6 +1116,205 @@ export class PlayScene extends Phaser.Scene {
     this.panelImage.y = Phaser.Math.Clamp(this.panelImage.y, 80, 860)
   }
 
+  buildHunt() {
+    this.huntOpen = false
+    this.lanternX = W / 2
+    this.lanternY = 860
+    this.huntHold = null
+    this.huntDark = this.add.rectangle(W / 2, H / 2, W, H, 0x050506, 0.88).setScrollFactor(0).setDepth(1700).setVisible(false)
+    this.huntMaskShape = this.make.graphics({ x: 0, y: 0 }, false)
+    this.huntDark.setMask(this.huntMaskShape.createGeometryMask())
+    if (this.huntDark.mask) this.huntDark.mask.invertAlpha = true
+    this.huntGlow = this.add.circle(this.lanternX, this.lanternY, 118, 0xe0a045, 0.08).setScrollFactor(0).setDepth(1701).setVisible(false)
+    this.huntMarks = this.add.graphics().setScrollFactor(0).setDepth(1702).setVisible(false)
+    this.huntTitle = inkText(this, W / 2, 176, '', 26, {
+      originX: 0.5, originY: 0, depth: 1760, bold: true, align: 'center', color: '#f4f1ea',
+    }).setVisible(false)
+    this.huntCount = inkText(this, W / 2, 214, '', 20, {
+      originX: 0.5, originY: 0, depth: 1760, align: 'center', color: '#f4f1ea',
+    }).setVisible(false)
+    this.huntCaption = inkText(this, W / 2, 1048, '', 22, {
+      originX: 0.5, originY: 0, depth: 1760, align: 'center', wrap: 620, color: '#c81e2b',
+    }).setVisible(false)
+    this.huntBtn = paperButton(this, W / 2, 1210, 280, 64, '', () => this.finishHunt(), 1762)
+    this.setButton(this.huntBtn, false)
+    this.huntClues = [
+      { id: 'tiger-tracks', x: 168, y: 980, found: false },
+      { id: 'snapped-thread', x: 360, y: 860, found: false },
+      { id: 'corpse-mark', x: 548, y: 960, found: false },
+    ]
+  }
+
+  openHunt() {
+    this.huntOpen = true
+    this.pending = { type: 'hunt' }
+    this.marker.setVisible(false)
+    this.hintBar.setVisible(false)
+    this.hintText.setVisible(false)
+    const found = new Set(this.state.cluesFound || [])
+    for (const clue of this.huntClues) clue.found = found.has(clue.id)
+    this.playerLabel.setVisible(false)
+    this.playerBack.setVisible(false)
+    for (const item of this.labels) {
+      item.label?.setVisible(false)
+      item.back?.setVisible(false)
+    }
+    this.huntDark.setVisible(true)
+    this.huntGlow.setVisible(true)
+    this.huntMarks.setVisible(true)
+    this.huntTitle.setVisible(true)
+    this.huntCount.setVisible(true)
+    this.huntCaption.setVisible(true)
+    this.setButton(this.huntBtn, true)
+    this.paintHunt()
+    this.syncWalkPrompt()
+  }
+
+  paintHunt() {
+    if (!this.huntOpen) return
+    const lang = this.state.lang
+    const found = this.huntClues.filter((clue) => clue.found).length
+    this.huntTitle.setText(UI.huntTitle[lang])
+    this.huntCount.setText(`${UI.huntCount[lang]} ${found}/${CLUE_IDS.length}`)
+    this.huntBtn.setLabel(UI.huntContinue[lang])
+    if (!this.huntCaption.text) this.huntCaption.setText(UI.huntHint[lang])
+    this.drawHuntMarks()
+  }
+
+  drawHuntMarks() {
+    this.huntMarks.clear()
+    const radius = this.lanternRadius()
+    for (const clue of this.huntClues) {
+      const dist = Math.hypot(clue.x - this.lanternX, clue.y - this.lanternY)
+      const lit = dist < radius || this.reducedMotion
+      if (!lit && !clue.found) continue
+      if (clue.found) {
+        this.huntMarks.lineStyle(4, 0xc81e2b, 1)
+        this.huntMarks.strokeCircle(clue.x, clue.y, 28)
+        this.huntMarks.fillStyle(0xc81e2b, 0.85)
+        this.huntMarks.fillCircle(clue.x, clue.y, 6)
+      } else {
+        this.huntMarks.lineStyle(3, 0xf4f1ea, 0.9)
+        this.huntMarks.strokeCircle(clue.x, clue.y, 16)
+      }
+    }
+  }
+
+  lanternRadius() {
+    if (this.reducedMotion) return 132
+    return 124 + Math.sin(this.time.now / 160) * 6
+  }
+
+  moveLantern(pointer) {
+    if (!this.huntOpen || this.menuOpen) return
+    this.lanternX = Phaser.Math.Clamp(pointer.x, 40, W - 40)
+    this.lanternY = Phaser.Math.Clamp(pointer.y, 250, 1120)
+    this.placeLantern()
+  }
+
+  placeLantern() {
+    const radius = this.lanternRadius()
+    this.huntMaskShape.clear()
+    this.huntMaskShape.fillStyle(0xffffff, 1)
+    this.huntMaskShape.fillCircle(this.lanternX, this.lanternY, radius)
+    this.huntGlow.setPosition(this.lanternX, this.lanternY)
+    this.huntGlow.setRadius(radius)
+    this.drawHuntMarks()
+  }
+
+  pressHunt(pointer) {
+    this.audio.unlock()
+    this.moveLantern(pointer)
+    const clue = this.clueUnderLantern(pointer)
+    if (!clue) {
+      this.huntHold = null
+      return
+    }
+    this.huntHold = { id: clue.id, since: this.time.now }
+    if (this.reducedMotion) this.revealClue(clue.id)
+  }
+
+  releaseHunt() {
+    if (!this.huntOpen || !this.huntHold) return
+    const clue = this.huntClues.find((item) => item.id === this.huntHold.id)
+    this.huntHold = null
+    if (clue && !clue.found && this.lightOnClue(clue)) this.revealClue(clue.id)
+  }
+
+  clueUnderLantern(pointer) {
+    return this.huntClues.find((clue) => {
+      if (clue.found) return false
+      if (this.reducedMotion && Math.hypot(clue.x - pointer.x, clue.y - pointer.y) < 46) return true
+      return this.lightOnClue(clue)
+    }) || null
+  }
+
+  lightOnClue(clue) {
+    return Math.hypot(clue.x - this.lanternX, clue.y - this.lanternY) < this.lanternRadius() - 8
+  }
+
+  stepHunt(delta) {
+    if (!this.huntOpen) return
+    this.placeLantern()
+    const open = this.huntClues.filter((clue) => !clue.found)
+    let nearest = Infinity
+    for (const clue of open) nearest = Math.min(nearest, Math.hypot(clue.x - this.lanternX, clue.y - this.lanternY))
+    if (nearest < 210 && this.time.now - (this.huntPulseAt || 0) > (nearest < 120 ? 280 : 640)) {
+      this.huntPulseAt = this.time.now
+      this.audio.lantern()
+      this.buzz(nearest < 120 ? [18, 30, 18] : [12])
+    }
+    if (this.huntHold && this.time.now - this.huntHold.since >= 560) {
+      const id = this.huntHold.id
+      this.huntHold = null
+      this.revealClue(id)
+    }
+    void delta
+  }
+
+  revealClue(clueId) {
+    const clue = this.huntClues.find((item) => item.id === clueId)
+    if (!clue || clue.found) return
+    clue.found = true
+    this.state = recordClue(this.state, clueId)
+    this.registry.set('state', this.state)
+    saveGame(localStorage, this.state)
+    this.audio.clue()
+    this.buzz([24, 40, 24])
+    this.huntCaption.setText(CLUES[clueId][this.state.lang])
+    this.paintHunt()
+    if (this.huntClues.every((item) => item.found)) {
+      this.huntDoneTimer?.remove(false)
+      this.huntDoneTimer = this.time.delayedCall(1500, () => this.finishHunt())
+    }
+  }
+
+  finishHunt() {
+    if (!this.huntOpen) return
+    this.huntDoneTimer?.remove(false)
+    this.huntOpen = false
+    this.huntHold = null
+    this.huntDark.setVisible(false)
+    this.huntGlow.setVisible(false)
+    this.huntMarks.setVisible(false)
+    this.huntTitle.setVisible(false)
+    this.huntCount.setVisible(false)
+    this.huntCaption.setVisible(false)
+    this.huntCaption.setText('')
+    this.setButton(this.huntBtn, false)
+    this.hintBar.setVisible(true)
+    this.hintText.setVisible(true)
+    const action = this.pending
+    this.pending = null
+    const next = confirm(this.state, action?.type === 'hunt' ? action : { type: 'hunt' })
+    if (next !== this.state) {
+      this.state = next
+      this.registry.set('state', this.state)
+      saveGame(localStorage, this.state)
+    }
+    this.afterProgress()
+  }
+
   refreshMarker() {
     const spot = this.pending || this.comicOpen ? null : markerTarget(this.state)
     if (!spot) {
@@ -1119,7 +1329,10 @@ export class PlayScene extends Phaser.Scene {
 
   onWorld(pointer, over) {
     this.audio.unlock()
-    if (this.breath) return
+    if (this.breath || this.huntOpen) {
+      if (this.huntOpen) this.pressHunt(pointer)
+      return
+    }
     if (over?.length) return
     if (this.menuOpen || this.askOpen || this.comicOpen || this.pending) return
     if (pointer.y < 160 || pointer.y > 1190) return
@@ -1230,7 +1443,7 @@ export class PlayScene extends Phaser.Scene {
 
   syncWalkPrompt() {
     if (!this.walkPrompt) return
-    const show = !this.hasWalked && !this.pending && !this.comicOpen && !this.breath && !this.menuOpen && !this.askOpen
+    const show = !this.hasWalked && !this.pending && !this.comicOpen && !this.breath && !this.huntOpen && !this.menuOpen && !this.askOpen
     this.walkPrompt.setText(UI.firstWalk[this.state.lang])
     this.walkPromptTween?.stop()
     this.walkPromptTween = null
@@ -1407,6 +1620,7 @@ export class PlayScene extends Phaser.Scene {
     this.syncPose()
     this.stepWalkContact()
     this.stepAtmosphere(_delta)
+    this.stepHunt(_delta)
     const labelY = this.player.y - this.player.displayHeight - 36
     this.playerLabel.setPosition(this.player.x, labelY)
     this.playerBack.setPosition(this.player.x, labelY)
@@ -1466,6 +1680,7 @@ export class PlayScene extends Phaser.Scene {
   objectivePoint() {
     if (this.askOpen) return { x: 250, y: 760, kind: 'yes' }
     if (this.menuOpen) return { x: W / 2, y: 896, kind: 'close-menu' }
+    if (this.huntOpen) return { x: this.huntClues?.[0]?.x || 180, y: this.huntClues?.[0]?.y || 980, kind: 'hunt' }
     if (this.breath) return { x: W / 2, y: 640, kind: 'breath', phase: this.breath.phase }
     if (this.comicOpen) return { x: 570, y: 1210, kind: 'page', page: this.comicPage }
     if (this.pending) return { x: 530, y: 1224, kind: 'read' }
@@ -1504,6 +1719,11 @@ export class PlayScene extends Phaser.Scene {
         }
       },
       slamming: () => !!scene.panelSlamming,
+      hunt: () => scene.huntOpen ? {
+        found: [...(scene.registry.get('state').cluesFound || [])],
+        lantern: { x: scene.lanternX, y: scene.lanternY },
+        clues: scene.huntClues.map((clue) => ({ id: clue.id, x: clue.x, y: clue.y, found: clue.found })),
+      } : null,
       get breath() {
         const round = scene.breath
         if (!round) return null

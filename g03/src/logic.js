@@ -63,6 +63,10 @@ export const UI = {
   share: { th: 'แชร์', en: 'Share' },
   shared: { th: 'แชร์แล้ว', en: 'Shared' },
   copied: { th: 'คัดลอกแล้ว', en: 'Copied' },
+  huntTitle: { th: 'ส่องตะเกียงหาเบาะแส', en: 'Lantern clue hunt' },
+  huntHint: { th: 'ลากตะเกียงไปตามพื้น แล้วค้างไว้บนรอย', en: 'Drag the lantern and hold it on a mark' },
+  huntContinue: { th: 'ไปต่อ', en: 'Continue' },
+  huntCount: { th: 'เบาะแส', en: 'Clues' },
 }
 
 export const ACTORS = {
@@ -73,6 +77,23 @@ export const ACTORS = {
   hunter: { th: 'พราน', en: 'The hunter' },
   doctor: { th: 'หมอม่าน', en: 'Mo Man' },
   villager: { th: 'ชาวบ้าน', en: 'A villager' },
+}
+
+export const CLUE_IDS = ['tiger-tracks', 'snapped-thread', 'corpse-mark']
+
+export const CLUES = {
+  'tiger-tracks': {
+    th: 'รอยเสือจมดินที่โคนต้นไม้ ยังใหม่',
+    en: 'Fresh tiger tracks pressed into the dirt at the tree.',
+  },
+  'snapped-thread': {
+    th: 'สายสิญจน์ขาด กองอยู่ข้างรากไม้',
+    en: 'The sacred thread is snapped, lying by the roots.',
+  },
+  'corpse-mark': {
+    th: 'รอยแปลกบนพื้นใกล้ศพ ไม่ใช่รอยคน',
+    en: 'A strange mark by the corpse. It is not a human print.',
+  },
 }
 
 export const CHAPTERS = {
@@ -483,6 +504,17 @@ export const BEATS = [
     text: T(
       'เขาไม่เถียง เขาเคยนั่งห้าง เคยยิงเสือ เคยนั่งซาก แต่ไม่เคยเห็นวิธีนี้ ก่อนขึ้น เขาไหว้แม่พระธรณี ขอให้คุ้มครอง เพราะเขาจะยิงเพื่อชาวบ้านเท่านั้น เขาทำอย่างนี้ทุกครั้ง ในที่แปลก',
       'He does not argue. He has sat in hides, shot tigers, even sat over a carcass, but never like this. Before he climbs he pays respect to Mother Earth and asks protection. He will shoot only for the villagers. He does this every time, in a strange place.',
+    ),
+  },
+  {
+    id: 'lantern',
+    chapter: 'hide',
+    location: 'bait',
+    kind: 'hunt',
+    speaker: 'narrator',
+    text: T(
+      'ก่อนขึ้นห้าง ค่ำลงแล้ว เขายกตะเกียงส่องพื้นรอบต้นไม้ หารอยที่ยังไม่มีใครพูดถึง',
+      'Before he climbs, night has come. He lifts the lantern and searches the ground around the tree for marks no one has named.',
     ),
   },
   {
@@ -999,6 +1031,7 @@ export function freshState(partial = {}) {
     breathFails: Math.max(0, partial.breathFails | 0),
     seen: cleanIdList(partial.seen, PANEL_IDS) || [],
     chapters: cleanIdList(partial.chapters, CHAPTER_IDS) || [],
+    cluesFound: cleanIdList(partial.cluesFound, CLUE_IDS) || [],
   }
 }
 
@@ -1017,6 +1050,13 @@ export function recordSeenPanel(state, panelId) {
   const seen = cleanIdList(state.seen, PANEL_IDS) || []
   if (seen.includes(panelId)) return state
   return { ...state, seen: [...seen, panelId] }
+}
+
+export function recordClue(state, clueId) {
+  if (!state || !CLUE_IDS.includes(clueId)) return state
+  const cluesFound = cleanIdList(state.cluesFound, CLUE_IDS) || []
+  if (cluesFound.includes(clueId)) return state
+  return { ...state, cluesFound: [...cluesFound, clueId] }
 }
 
 export function recordReachedChapter(state, chapterId) {
@@ -1054,6 +1094,7 @@ export function jumpToChapterState(state, chapterId) {
     breathFails: Math.max(0, state.breathFails | 0),
     seen: cleanIdList(state.seen, PANEL_IDS) || [],
     chapters,
+    cluesFound: cleanIdList(state.cluesFound, CLUE_IDS) || [],
   }
 }
 
@@ -1297,6 +1338,7 @@ export function nextStep(state) {
     if (!path || path.length < 2) return { type: 'stuck', beat }
     return { type: 'go', to: path[1], dest: beat.location, beat }
   }
+  if (beat.kind === 'hunt') return { type: 'hunt', beat }
   if (beat.kind === 'auto' || beat.auto) return { type: 'read', beat }
   return { type: 'act', hotspot: beat.hotspot, beat }
 }
@@ -1329,6 +1371,10 @@ export function confirm(state, action) {
   }
   if (action.type === 'act') {
     if (step.type !== 'act' || action.hotspot !== step.hotspot) return state
+    return finishBeat(state)
+  }
+  if (action.type === 'hunt') {
+    if (step.type !== 'hunt') return state
     return finishBeat(state)
   }
   return state
@@ -1400,6 +1446,7 @@ export function hintText(state, lang) {
     const name = LOCATIONS[step.dest].name[lang]
     return lang === 'th' ? `เดินไปที่${name}` : `Walk to ${name}`
   }
+  if (step.type === 'hunt') return UI.huntHint[lang]
   if (step.type === 'read') return UI.readHint[lang]
   const beat = step.beat
   if (beat.kind === 'comic' || beat.verb === 'look') return UI.lookHint[lang]
@@ -1443,6 +1490,7 @@ export function playThrough(state = freshState()) {
     if (step.type === 'go') state = confirm(state, { type: 'go', to: step.to })
     else if (step.type === 'read') state = confirm(state, { type: 'read' })
     else if (step.type === 'act') state = confirm(state, { type: 'act', hotspot: step.hotspot })
+    else if (step.type === 'hunt') state = confirm(state, { type: 'hunt' })
     else break
   }
   return { state, log }
@@ -1457,7 +1505,7 @@ export function validateStory() {
     if (!CHAPTERS[beat.chapter]) errors.push(`${beat.id} bad chapter`)
     if (!LOCATIONS[beat.location]) errors.push(`${beat.id} bad location`)
     if (!ACTORS[beat.speaker || 'narrator']) errors.push(`${beat.id} bad speaker`)
-    if (!['auto', 'talk', 'comic'].includes(beat.kind)) errors.push(`${beat.id} bad kind`)
+    if (!['auto', 'talk', 'comic', 'hunt'].includes(beat.kind)) errors.push(`${beat.id} bad kind`)
     if (beat.kind === 'comic') {
       if (!beat.pages?.length) errors.push(`${beat.id} missing pages`)
       for (const page of beat.pages || []) {
@@ -1516,7 +1564,9 @@ export function validateStory() {
       ? { type: 'go', to: step.to }
       : step.type === 'read'
         ? { type: 'read' }
-        : { type: 'act', hotspot: step.hotspot }
+        : step.type === 'hunt'
+          ? { type: 'hunt' }
+          : { type: 'act', hotspot: step.hotspot }
     state = confirm(state, action)
     const after = `${state.beat}:${state.location}`
     if (after === before) {
@@ -1544,6 +1594,7 @@ export function saveGame(storage, state) {
     breathFails: Math.max(0, state.breathFails | 0),
     seen: cleanIdList(state.seen, PANEL_IDS) || [],
     chapters: cleanIdList(state.chapters, CHAPTER_IDS) || [],
+    cluesFound: cleanIdList(state.cluesFound, CLUE_IDS) || [],
   }))
 }
 
@@ -1565,7 +1616,8 @@ export function loadGame(storage) {
     const inferred = inferredArchive(beat, done)
     const seen = cleanIdList(data.seen, PANEL_IDS) ?? inferred.seen
     const chapters = cleanIdList(data.chapters, CHAPTER_IDS) ?? inferred.chapters
-    return { beat, location, done, lang, mute, haptics, breathFails, seen, chapters }
+    const cluesFound = cleanIdList(data.cluesFound, CLUE_IDS) || []
+    return { beat, location, done, lang, mute, haptics, breathFails, seen, chapters, cluesFound }
   } catch {
     return null
   }
@@ -1628,9 +1680,10 @@ export function endingSummary(state, lang) {
   } else {
     survival = lang === 'en' ? `By the skin of your teeth (${fails} misses)` : `เฉียดคมเขี้ยว (พลาด ${fails} ครั้ง)`
   }
+  const clues = (cleanIdList(state?.cluesFound, CLUE_IDS) || []).length
   const line = lang === 'en'
-    ? `Chapters ${progress.chapters}/${progress.chapterTotal} · Plates ${progress.plates}/${progress.plateTotal}`
-    : `บท ${progress.chapters}/${progress.chapterTotal} · ภาพ ${progress.plates}/${progress.plateTotal}`
+    ? `Chapters ${progress.chapters}/${progress.chapterTotal} · Plates ${progress.plates}/${progress.plateTotal} · Clues ${clues}/${CLUE_IDS.length}`
+    : `บท ${progress.chapters}/${progress.chapterTotal} · ภาพ ${progress.plates}/${progress.plateTotal} · เบาะแส ${clues}/${CLUE_IDS.length}`
   return `${survival}\n${line}`
 }
 
