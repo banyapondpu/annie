@@ -61,8 +61,8 @@ export class CardsScene extends Phaser.Scene {
     this.storyTag = inkText(this, W / 2, y + 86, '', 18, {
       originX: 0.5, originY: 0, depth: 4, align: 'center', wrap: 560, color: '#f4f1ea',
     })
-    this.storyProgress = inkText(this, W / 2, y + 118, '', 18, {
-      originX: 0.5, originY: 0, depth: 4, align: 'center', color: '#f4f1ea',
+    this.storyProgress = inkText(this, W / 2, y + 116, '', 16, {
+      originX: 0.5, originY: 0, depth: 4, align: 'center', wrap: 580, color: '#f4f1ea',
     })
     this.doneStamp = inkText(this, W / 2, y + 146, '', 20, {
       originX: 0.5, originY: 0, depth: 4, bold: true, align: 'center', color: '#c81e2b',

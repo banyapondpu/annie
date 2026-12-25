@@ -49,6 +49,7 @@ import {
   cardProgress,
   buildShareMessage,
   cardProgressLabel,
+  clueEntries,
   endingSummary,
   faceLeft,
   graphemes,
@@ -454,8 +455,8 @@ test('the story card reports chapter and plate progress', () => {
   assert.equal(fresh.plates, 1)
   assert.equal(fresh.plateTotal, 14)
   assert.equal(fresh.completed, false)
-  assert.equal(cardProgressLabel(freshState({ seen: ['title'] }), 'th'), 'บทที่ 1/10 · ภาพ 1/14')
-  assert.equal(cardProgressLabel(freshState({ seen: ['title'] }), 'en'), 'Chapter 1/10 · Plates 1/14')
+  assert.equal(cardProgressLabel(freshState({ seen: ['title'] }), 'th'), 'บท 1/10 · ภาพ 1/14 · เบาะแส 0/3')
+  assert.equal(cardProgressLabel(freshState({ seen: ['title'] }), 'en'), 'Chapters 1/10 · Plates 1/14 · Clues 0/3')
 
   const painted = BEATS.findIndex((beat) => beat.id === 'painted')
   const mid = cardProgress({ ...freshState(), beat: painted, location: 'bait', seen: ['title', 'stretcher', 'painted'] })
@@ -473,8 +474,8 @@ test('the story card reports chapter and plate progress', () => {
   assert.equal(done.chapter, 10)
   assert.equal(done.plates, 14)
   assert.equal(done.completed, true)
-  assert.equal(cardProgressLabel({ ...freshState(), done: true, seen: PANEL_IDS }, 'th'), 'บทที่ 10/10 · ภาพ 14/14')
-  assert.equal(cardProgressLabel({ ...freshState(), done: true, seen: PANEL_IDS }, 'en'), 'Chapter 10/10 · Plates 14/14')
+  assert.equal(cardProgressLabel({ ...freshState(), done: true, seen: PANEL_IDS }, 'th'), 'บท 10/10 · ภาพ 14/14 · เบาะแส 0/3')
+  assert.equal(cardProgressLabel({ ...freshState(), done: true, seen: PANEL_IDS, cluesFound: ['tiger-tracks'] }, 'en'), 'Chapters 10/10 · Plates 14/14 · Clues 1/3')
   assert.equal(cardProgress({ ...freshState(), seen: ['nope', 'title', 'title'] }).plates, 1)
 })
 
@@ -525,7 +526,7 @@ test('the ending summary names the breath and the unlocked progress', () => {
   )
   assert.equal(
     endingSummary({ ...finished, cluesFound: [...CLUE_IDS] }, 'en'),
-    'Survived on the first breath\nChapters 10/10 · Plates 14/14 · Clues 3/3',
+    'Survived on the first breath\nChapters 10/10 · Plates 14/14 · Clues 3/3\nAll clues uncovered',
   )
 
   const moral = BEATS[BEATS.length - 1].pages[0].text
@@ -563,6 +564,47 @@ test('clues persist, dedupe, and ignore unknown ids', () => {
   assert.equal(hunt.type, 'hunt')
   const after = confirm({ ...freshState(), beat: BEATS.findIndex((beat) => beat.id === 'lantern'), location: 'bait' }, { type: 'hunt' })
   assert.equal(BEATS[after.beat].id, 'rifles')
+})
+
+test('the clue notebook lists found clues and hides the rest', () => {
+  const none = clueEntries(freshState())
+  assert.deepEqual(none.map((entry) => entry.id), CLUE_IDS)
+  assert.equal(none.every((entry) => entry.found === false), true)
+  assert.equal(none[0].chapter, 'hide')
+  assert.equal(none[0].chapterIndex, Object.keys(CHAPTERS).indexOf('hide'))
+  assert.match(none[0].hintTh, /[\u0E00-\u0E7F]/)
+  assert.match(none[0].hintEn, /[A-Za-z]/)
+  assert.notEqual(none[0].hintTh, none[0].textTh)
+
+  const partial = clueEntries(freshState({ cluesFound: ['snapped-thread', 'nope', 'snapped-thread'] }))
+  assert.deepEqual(partial.map((entry) => entry.found), [false, true, false])
+  assert.equal(partial[1].textTh, 'สายสิญจน์ขาด กองอยู่ข้างรากไม้')
+  assert.equal(partial[1].textEn, 'The sacred thread is snapped, lying by the roots.')
+
+  const all = clueEntries(freshState({ cluesFound: [...CLUE_IDS] }))
+  assert.equal(all.every((entry) => entry.found), true)
+  assert.equal(cardProgress(freshState({ cluesFound: ['tiger-tracks', 'corpse-mark'] })).clues, 2)
+  assert.equal(
+    cardProgressLabel(freshState({ seen: ['title'], cluesFound: CLUE_IDS }), 'th'),
+    'บท 1/10 · ภาพ 1/14 · เบาะแส 3/3',
+  )
+  assert.equal(
+    cardProgressLabel(freshState({ seen: ['title'], cluesFound: CLUE_IDS }), 'en'),
+    'Chapters 1/10 · Plates 1/14 · Clues 3/3',
+  )
+
+  const finished = {
+    ...freshState(),
+    done: true,
+    breathFails: 0,
+    chapters: Object.keys(CHAPTERS),
+    seen: [...PANEL_IDS],
+    cluesFound: [...CLUE_IDS],
+  }
+  assert.match(endingSummary(finished, 'th'), /ตาไวครบทุกเบาะแส/)
+  assert.match(endingSummary(finished, 'en'), /All clues uncovered/)
+  assert.equal(endingSummary({ ...finished, cluesFound: ['tiger-tracks'] }, 'th').includes('ตาไวครบทุกเบาะแส'), false)
+  assert.match(buildShareMessage(finished, BEATS[BEATS.length - 1].pages[0].text, 'en'), /All clues uncovered/)
 })
 
 test('mood and arrival side follow the story', () => {

@@ -67,6 +67,14 @@ export const UI = {
   huntHint: { th: 'ลากตะเกียงไปตามพื้น แล้วค้างไว้บนรอย', en: 'Drag the lantern and hold it on a mark' },
   huntContinue: { th: 'ไปต่อ', en: 'Continue' },
   huntCount: { th: 'เบาะแส', en: 'Clues' },
+  clueBook: { th: 'สมุดเบาะแส', en: 'Clue notebook' },
+  tabChapters: { th: 'บท', en: 'Chapters' },
+  tabPlates: { th: 'ภาพ', en: 'Plates' },
+  tabClues: { th: 'เบาะแส', en: 'Clues' },
+  clueFound: { th: 'พบแล้ว', en: 'FOUND' },
+  clueHunt: { th: 'ไปล่าเบาะแส', en: 'Hunt clues' },
+  cluesOpen: { th: 'เบาะแสที่พบ', en: 'Clues found' },
+  allClues: { th: 'ตาไวครบทุกเบาะแส', en: 'All clues uncovered' },
 }
 
 export const ACTORS = {
@@ -85,14 +93,20 @@ export const CLUES = {
   'tiger-tracks': {
     th: 'รอยเสือจมดินที่โคนต้นไม้ ยังใหม่',
     en: 'Fresh tiger tracks pressed into the dirt at the tree.',
+    hintTh: 'คืนนั้น ก่อนขึ้นห้าง ส่องตะเกียงที่โคนต้นไม้',
+    hintEn: 'That night, before the climb, shine the lantern at the tree base.',
   },
   'snapped-thread': {
     th: 'สายสิญจน์ขาด กองอยู่ข้างรากไม้',
     en: 'The sacred thread is snapped, lying by the roots.',
+    hintTh: 'คืนนั้น ก่อนขึ้นห้าง ส่องตะเกียงตามรากไม้ข้างทาง',
+    hintEn: 'That night, before the climb, shine the lantern along the roots.',
   },
   'corpse-mark': {
     th: 'รอยแปลกบนพื้นใกล้ศพ ไม่ใช่รอยคน',
     en: 'A strange mark by the corpse. It is not a human print.',
+    hintTh: 'คืนนั้น ก่อนขึ้นห้าง ส่องตะเกียงที่พื้นใกล้ศพ',
+    hintEn: 'That night, before the climb, shine the lantern on the ground by the corpse.',
   },
 }
 
@@ -1648,14 +1662,33 @@ export function cardProgress(state) {
     chapters: chapters.length,
     plates: seen.length,
     plateTotal: PANEL_IDS.length,
+    clues: (cleanIdList(state?.cluesFound, CLUE_IDS) || []).length,
+    clueTotal: CLUE_IDS.length,
     completed: !!state?.done,
   }
 }
 
 export function cardProgressLabel(state, lang) {
   const progress = cardProgress(state)
-  if (lang === 'en') return `Chapter ${progress.chapter}/${progress.chapters} · Plates ${progress.plates}/${progress.plateTotal}`
-  return `บทที่ ${progress.chapter}/${progress.chapters} · ภาพ ${progress.plates}/${progress.plateTotal}`
+  if (lang === 'en') {
+    return `Chapters ${progress.chapter}/${progress.chapters} · Plates ${progress.plates}/${progress.plateTotal} · Clues ${progress.clues}/${progress.clueTotal}`
+  }
+  return `บท ${progress.chapter}/${progress.chapters} · ภาพ ${progress.plates}/${progress.plateTotal} · เบาะแส ${progress.clues}/${progress.clueTotal}`
+}
+
+export function clueEntries(state) {
+  const found = new Set(cleanIdList(state?.cluesFound, CLUE_IDS) || [])
+  const chapterIndex = CHAPTER_IDS.indexOf('hide')
+  return CLUE_IDS.map((id) => ({
+    id,
+    found: found.has(id),
+    textTh: CLUES[id].th,
+    textEn: CLUES[id].en,
+    hintTh: CLUES[id].hintTh,
+    hintEn: CLUES[id].hintEn,
+    chapter: 'hide',
+    chapterIndex,
+  }))
 }
 
 function unlockedProgress(state) {
@@ -1684,7 +1717,9 @@ export function endingSummary(state, lang) {
   const line = lang === 'en'
     ? `Chapters ${progress.chapters}/${progress.chapterTotal} · Plates ${progress.plates}/${progress.plateTotal} · Clues ${clues}/${CLUE_IDS.length}`
     : `บท ${progress.chapters}/${progress.chapterTotal} · ภาพ ${progress.plates}/${progress.plateTotal} · เบาะแส ${clues}/${CLUE_IDS.length}`
-  return `${survival}\n${line}`
+  if (clues < CLUE_IDS.length) return `${survival}\n${line}`
+  const badge = lang === 'en' ? 'All clues uncovered' : 'ตาไวครบทุกเบาะแส'
+  return `${survival}\n${line}\n${badge}`
 }
 
 export function buildShareMessage(state, moralPair, lang) {

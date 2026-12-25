@@ -4,6 +4,7 @@ import { createAudio } from '../audio.js'
 import {
   UI,
   chapterEntries,
+  clueEntries,
   galleryEntries,
   isChapterUnlocked,
   jumpToChapterState,
@@ -11,8 +12,8 @@ import {
 } from '../logic.js'
 import { FONT, H, INK, INK_N, PAPER, W, addLangSound, inkText, paperButton } from '../ui.js'
 
-const HEADER = 184
-const TOP = 200
+const HEADER = 248
+const TOP = 268
 const MARGIN = 28
 const GAP = 16
 const FRAME_W = (W - MARGIN * 2 - GAP) / 2
@@ -25,7 +26,7 @@ export class GalleryScene extends Phaser.Scene {
   }
 
   init(data = {}) {
-    this.mode = data.mode === 'chapters' ? 'chapters' : 'gallery'
+    this.mode = data.mode === 'chapters' || data.mode === 'clues' ? data.mode : 'gallery'
     this.returnTo = data.from === 'play' || data.from === 'end' ? data.from : 'title'
   }
 
@@ -49,12 +50,18 @@ export class GalleryScene extends Phaser.Scene {
     this.add.rectangle(W / 2, H / 2, W, H, 0x0a0a0a)
     this.add.rectangle(W / 2, HEADER / 2, W, HEADER, PAPER).setDepth(40)
     this.add.rectangle(W / 2, HEADER, W, 8, INK_N).setDepth(40)
-    this.heading = inkText(this, W / 2, 100, '', 32, {
+    this.heading = inkText(this, W / 2, 92, '', 28, {
       originX: 0.5, originY: 0, depth: 42, bold: true, align: 'center',
     })
-    this.count = inkText(this, W / 2, 142, '', 22, {
+    this.count = inkText(this, W / 2, 128, '', 20, {
       originX: 0.5, originY: 0, depth: 42, align: 'center', color: '#3a2a22',
     })
+    this.tabChapters = paperButton(this, 130, 196, 200, 56, '', () => this.switchMode('chapters'), 42)
+    this.tabPlates = paperButton(this, 360, 196, 200, 56, '', () => this.switchMode('gallery'), 42)
+    this.tabClues = paperButton(this, 590, 196, 200, 56, '', () => this.switchMode('clues'), 42)
+    this.controls.add(this.tabChapters.rect)
+    this.controls.add(this.tabPlates.rect)
+    this.controls.add(this.tabClues.rect)
     this.back = paperButton(this, 400, 46, 140, 58, '', () => this.onBack(), 42)
     this.controls.add(this.back.rect)
     this.chrome = addLangSound(this, {
@@ -68,6 +75,7 @@ export class GalleryScene extends Phaser.Scene {
     }
 
     if (this.mode === 'chapters') this.buildChapters()
+    else if (this.mode === 'clues') this.buildClues()
     else this.buildGallery()
 
     this.refresh()
@@ -144,7 +152,7 @@ export class GalleryScene extends Phaser.Scene {
     this.list = this.add.container(0, 0).setDepth(6)
     const entries = chapterEntries(this.state)
     entries.forEach((entry, index) => {
-      const y = 236 + index * 96
+      const y = 300 + index * 92
       const rect = this.add.rectangle(W / 2, y, 660, 84, entry.unlocked ? PAPER : 0x161616)
         .setStrokeStyle(4, entry.unlocked ? INK_N : 0x8a8a8a)
         .setInteractive({ useHandCursor: true })
@@ -161,10 +169,80 @@ export class GalleryScene extends Phaser.Scene {
     })
   }
 
+  buildClues() {
+    this.clueCards = []
+    clueEntries(this.state).forEach((entry, index) => {
+      const y = 402 + index * 292
+      const rect = this.add.rectangle(W / 2, y, 660, 276, entry.found ? 0x0b0b0d : 0x111111)
+        .setStrokeStyle(4, entry.found ? 0xc81e2b : 0xf4f1ea)
+        .setDepth(6)
+        .setInteractive({ useHandCursor: true })
+      const mark = inkText(this, 92, y - 78, entry.found ? '' : '?', 54, {
+        originX: 0.5, originY: 0.5, depth: 7, bold: true, align: 'center', color: '#f4f1ea',
+      })
+      const body = inkText(this, 150, y - 108, '', 22, {
+        depth: 7, wrap: 500, leading: 4, color: '#f4f1ea',
+      })
+      const stamp = inkText(this, 560, y + 88, '', 22, {
+        originX: 0.5, originY: 0.5, depth: 7, bold: true, align: 'center', color: '#c81e2b',
+      })
+      const hunt = paperButton(this, 500, y + 86, 240, 56, '', () => this.huntClue(entry), 8)
+      hunt.rect.setVisible(!entry.found)
+      hunt.text.setVisible(!entry.found)
+      this.controls.add(hunt.rect)
+      rect.on('pointerdown', () => {
+        if (!entry.found) this.huntClue(entry)
+      })
+      this.clueCards.push({ entry, rect, mark, body, stamp, hunt })
+    })
+  }
+
+  huntClue(entry) {
+    if (!entry || entry.found) return
+    if (!isChapterUnlocked(this.state, entry.chapter)) return
+    this.openChapter(entry.chapter)
+  }
+
+  switchMode(mode) {
+    if (mode === this.mode) return
+    this.audio.unlock()
+    this.scene.restart({ mode, from: this.returnTo })
+  }
+
   refresh() {
     const lang = this.state.lang
     this.back.setLabel(UI.back[lang])
     this.chrome.paint()
+    this.tabChapters.setLabel(UI.tabChapters[lang])
+    this.tabPlates.setLabel(UI.tabPlates[lang])
+    this.tabClues.setLabel(UI.tabClues[lang])
+    this.tabChapters.setFill(this.mode === 'chapters' ? 0xf0d7a2 : PAPER)
+    this.tabPlates.setFill(this.mode === 'gallery' ? 0xf0d7a2 : PAPER)
+    this.tabClues.setFill(this.mode === 'clues' ? 0xf0d7a2 : PAPER)
+    if (this.mode === 'clues') {
+      const entries = clueEntries(this.state)
+      const open = entries.filter((entry) => entry.found).length
+      this.heading.setText(UI.clueBook[lang])
+      this.count.setText(`${UI.cluesOpen[lang]} ${open}/${entries.length}`)
+      for (const card of this.clueCards) {
+        const entry = entries.find((item) => item.id === card.entry.id)
+        card.entry = entry
+        card.mark.setText(entry.found ? '' : '?')
+        card.body.setText(entry.found ? (lang === 'th' ? entry.textTh : entry.textEn) : (lang === 'th' ? entry.hintTh : entry.hintEn))
+        card.stamp.setText(entry.found ? UI.clueFound[lang] : '')
+        card.stamp.setVisible(entry.found)
+        const canHunt = !entry.found && isChapterUnlocked(this.state, entry.chapter)
+        card.hunt.rect.setVisible(canHunt)
+        card.hunt.text.setVisible(canHunt)
+        card.hunt.setLabel(canHunt ? UI.clueHunt[lang] : UI.lockedChapter[lang])
+        if (!canHunt && !entry.found) {
+          card.hunt.rect.setVisible(true)
+          card.hunt.text.setVisible(true)
+          card.hunt.rect.disableInteractive()
+        }
+      }
+      return
+    }
     if (this.mode === 'chapters') {
       const open = this.rows.filter((row) => row.unlocked).length
       this.heading.setText(UI.chapters[lang])
@@ -357,6 +435,10 @@ export class GalleryScene extends Phaser.Scene {
       const row = this.rows.find((item) => item.unlocked) || this.rows[0]
       return row ? { x: row.x, y: row.y, kind: 'chapter', id: row.id } : { x: W / 2, y: 400, kind: 'chapters' }
     }
+    if (this.mode === 'clues') {
+      const card = this.clueCards?.[0]
+      return card ? { x: W / 2, y: card.rect.y, kind: 'clue', id: card.entry.id } : { x: W / 2, y: 400, kind: 'clues' }
+    }
     const cell = this.cells.find((item) => item.unlocked)
     if (!cell) return { x: this.back.rect.x, y: this.back.rect.y, kind: 'back' }
     return { x: cell.x, y: cell.y + this.grid.y, kind: 'plate', id: cell.id }
@@ -367,7 +449,7 @@ export class GalleryScene extends Phaser.Scene {
     if (!params.has('playtest') && !params.has('shot')) return
     const scene = this
     window.__G03 = {
-      scene: scene.mode === 'chapters' ? 'chapters' : 'gallery',
+      scene: scene.mode === 'chapters' ? 'chapters' : scene.mode === 'clues' ? 'clues' : 'gallery',
       mode: scene.mode,
       view: scene.viewerOpen ? 'plate' : 'grid',
       plate: scene.viewerOpen ? scene.unlocked[scene.plateIndex]?.id || null : null,

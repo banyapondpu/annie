@@ -28,6 +28,11 @@ export class EndScene extends Phaser.Scene {
     this.progress = inkText(this, W / 2, 508, '', 20, {
       originX: 0.5, originY: 0, depth: 4, align: 'center', wrap: 600, color: '#f3f3f0',
     })
+    this.badge = inkText(this, W / 2, 540, '', 20, {
+      originX: 0.5, originY: 0, depth: 4, bold: true, align: 'center', wrap: 600, color: '#c81e2b',
+    })
+    this.stamp.setInteractive({ useHandCursor: true })
+    this.stamp.on('pointerdown', () => this.openArchive('clues'))
 
     const moral = BEATS[BEATS.length - 1].pages[0].text
     this.moral = inkText(this, W / 2, 580, '', 24, {
@@ -65,6 +70,8 @@ export class EndScene extends Phaser.Scene {
     const summary = endingSummary(this.state, lang).split('\n')
     this.survival.setText(summary[0] || '')
     this.progress.setText(summary[1] || '')
+    this.badge.setText(summary[2] || '')
+    this.badge.setVisible(!!summary[2])
     this.moral.setText(t(this.moralPair, lang))
     this.creditTh.setText(SOURCE_CREDIT.th)
     this.creditEn.setText(SOURCE_CREDIT.en)
@@ -81,11 +88,13 @@ export class EndScene extends Phaser.Scene {
     const artTop = 168
     this.art.setY(artTop + this.art.displayHeight / 2)
     let y = this.art.y + this.art.displayHeight / 2 + 16
-    const stampH = Math.max(88, this.survival.height + this.progress.height + 28)
+    const badgeH = this.badge.visible ? this.badge.height + 6 : 0
+    const stampH = Math.max(88, this.survival.height + this.progress.height + badgeH + 28)
     this.stamp.setPosition(W / 2, y + stampH / 2)
     this.stamp.setSize(640, stampH)
     this.survival.setY(y + 12)
     this.progress.setY(y + 16 + this.survival.height)
+    this.badge.setY(y + 18 + this.survival.height + this.progress.height)
     y += stampH + 16
     this.moral.setY(y)
     y += this.moral.height + 14
