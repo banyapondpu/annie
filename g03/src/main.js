@@ -8,8 +8,14 @@ import { PlayScene } from './scenes/PlayScene.js'
 import { TitleScene } from './scenes/TitleScene.js'
 import { PANEL_IDS } from './logic.js'
 import { initLiff } from './line/liff.ts'
+import { registerGameWorker } from './sw-register.js'
+
+if (location.pathname === '/g03') {
+  location.replace(`/g03/${location.search}${location.hash}`)
+}
 
 async function boot() {
+  registerGameWorker()
   initLiff()
   if (document.fonts?.load) {
     await Promise.race([

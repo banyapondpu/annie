@@ -607,6 +607,15 @@ test('the clue notebook lists found clues and hides the rest', () => {
   assert.match(buildShareMessage(finished, BEATS[BEATS.length - 1].pages[0].text, 'en'), /All clues uncovered/)
 })
 
+test('the service worker base stays under /g03 when the game is opened there', async () => {
+  const { gameBasePath } = await import('./sw-register.js')
+  assert.equal(gameBasePath('/'), './')
+  assert.equal(gameBasePath('/index.html'), './')
+  assert.equal(gameBasePath('/g03'), '/g03/')
+  assert.equal(gameBasePath('/g03/'), '/g03/')
+  assert.equal(gameBasePath('/g03/index.html'), '/g03/')
+})
+
 test('mood and arrival side follow the story', () => {
   assert.equal(moodFor(freshState()), 'dusk')
   assert.equal(moodFor({ beat: BEATS.findIndex((beat) => beat.id === 'rustle'), location: 'bait', done: false }), 'horror')
