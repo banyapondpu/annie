@@ -13,6 +13,7 @@ import {
   saveGame,
 } from '../logic.js'
 import { defaultLangFromLine, getLiffState, subscribeLiff } from '../line/liff.ts'
+import { startBackgroundLoads } from '../loader.js'
 import { H, W, addLangSound, inkText, paperButton } from '../ui.js'
 
 export class TitleScene extends Phaser.Scene {
@@ -40,6 +41,9 @@ export class TitleScene extends Phaser.Scene {
     }
     this.registry.set('state', saved)
     this.state = saved
+    this.time.delayedCall(0, () => {
+      if (this.sys.isActive()) startBackgroundLoads(this)
+    })
 
     this.add.rectangle(W / 2, H / 2, W, H, 0x0a0a0a)
     const art = this.add.image(W / 2, 530, 'comic-title').setDepth(2)

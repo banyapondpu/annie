@@ -2,6 +2,8 @@ import Phaser from 'phaser'
 import { createAudio } from '../audio.js'
 import { shareGameResult } from '../line/liff.ts'
 import { BEATS, SOURCE_CREDIT, UI, buildShareMessage, endingSummary, restartState, saveGame, t } from '../logic.js'
+import { whenReady } from '../loader.js'
+import { assetsForState } from '../plates.js'
 import { H, W, addLangSound, inkText, paperButton } from '../ui.js'
 
 export class EndScene extends Phaser.Scene {
@@ -13,6 +15,7 @@ export class EndScene extends Phaser.Scene {
     this.audio = this.registry.get('audio') || createAudio()
     this.registry.set('audio', this.audio)
     this.state = this.registry.get('state')
+    if (!whenReady(this, assetsForState(this.state), () => this.scene.restart())) return
     this.add.rectangle(W / 2, H / 2, W, H, 0x0a0a0a)
 
     this.heading = inkText(this, W / 2, 118, '', 36, {

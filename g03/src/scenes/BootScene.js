@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
-import { queuePlates } from '../art.js'
 import { UI } from '../logic.js'
+import { criticalAssets } from '../plates.js'
 import { H, W, inkText } from '../ui.js'
 
 const HOLD_MS = 700
@@ -37,7 +37,9 @@ export class BootScene extends Phaser.Scene {
       this.publish()
     })
     this.load.once('complete', () => this.finish())
-    queuePlates(this.load, this.textures)
+    for (const asset of criticalAssets()) {
+      if (!this.textures.exists(asset.key)) this.load.image(asset.key, asset.url)
+    }
     if (this.load.list.size === 0) this.finish()
     else this.load.start()
   }
@@ -49,7 +51,12 @@ export class BootScene extends Phaser.Scene {
     this.bar.setScale(1, 1)
     this.publish()
     const wait = Math.max(0, HOLD_MS - (this.time.now - this.startedAt))
-    this.time.delayedCall(wait, () => {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false
+    this.time.delayedCall(reduced ? 0 : wait, () => {
+      if (reduced) {
+        this.scene.start('title')
+        return
+      }
       this.cameras.main.fadeOut(420, 0x0a, 0x0a, 0x0a)
       this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
         this.scene.start('title')

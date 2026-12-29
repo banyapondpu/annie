@@ -1,7 +1,9 @@
 import Phaser from 'phaser'
-import { queuePlates } from '../art.js'
 import { createAudio } from '../audio.js'
+import { ensureAssets } from '../loader.js'
+import { assetsNeededForChapter } from '../plates.js'
 import {
+  CHAPTERS,
   UI,
   chapterEntries,
   clueEntries,
@@ -28,10 +30,6 @@ export class GalleryScene extends Phaser.Scene {
   init(data = {}) {
     this.mode = data.mode === 'chapters' || data.mode === 'clues' ? data.mode : 'gallery'
     this.returnTo = data.from === 'play' || data.from === 'end' ? data.from : 'title'
-  }
-
-  preload() {
-    queuePlates(this.load, this.textures)
   }
 
   create() {
@@ -113,13 +111,18 @@ export class GalleryScene extends Phaser.Scene {
         lock = inkText(this, x, y, '???', 42, {
           originX: 0.5, originY: 0.5, color: '#f3f3f0', bold: true, align: 'center',
         })
+      } else {
+        lock = inkText(this, x, y, '…', 42, {
+          originX: 0.5, originY: 0.5, color: '#e0a045', bold: true, align: 'center',
+        })
+        this.watchPlate(entry.id)
       }
       const parts = [frame]
       if (image) parts.push(image)
       if (lock) parts.push(lock)
       parts.push(label)
       this.grid.add(parts)
-      this.cells.push({ id: entry.id, x, y, w: FRAME_W - 8, h: FRAME_H, unlocked: entry.unlocked, label, entry })
+      this.cells.push({ id: entry.id, x, y, w: FRAME_W - 8, h: FRAME_H, unlocked: entry.unlocked, label, entry, frame, lock })
     })
     const rows = Math.ceil(entries.length / 2)
     this.gridMax = Math.max(0, TOP + rows * ROW - (H - 16))
@@ -320,6 +323,38 @@ export class GalleryScene extends Phaser.Scene {
     return null
   }
 
+  watchPlate(id) {
+    const asset = assetsNeededForChapter(Object.keys(CHAPTERS)[0]).find((item) => item.key === `comic-${id}`)
+      || this.plateAsset(id)
+    if (!asset) return
+    ensureAssets(this, [asset]).then(() => {
+      if (!this.sys.isActive()) return
+      this.paintLoadedPlate(id)
+      if (this.viewerOpen && this.unlocked[this.plateIndex]?.id === id) this.showPlate()
+    }).catch(() => {})
+  }
+
+  plateAsset(id) {
+    for (const chapter of Object.keys(CHAPTERS)) {
+      const found = assetsNeededForChapter(chapter).find((item) => item.key === `comic-${id}`)
+      if (found) return found
+    }
+    return null
+  }
+
+  paintLoadedPlate(id) {
+    const cell = this.cells.find((item) => item.id === id)
+    if (!cell || !cell.unlocked || !this.textures.exists(`comic-${id}`)) return
+    if (cell.image) return
+    const image = this.add.image(cell.x, cell.y, `comic-${id}`)
+    const maxW = FRAME_W - 24
+    const maxH = FRAME_H - 20
+    image.setScale(Math.min(maxW / image.width, maxH / image.height))
+    cell.image = image
+    cell.lock?.setVisible(false)
+    this.grid.add(image)
+  }
+
   openPlate(id) {
     const index = this.unlocked.findIndex((entry) => entry.id === id)
     if (index < 0) return
@@ -328,6 +363,10 @@ export class GalleryScene extends Phaser.Scene {
     this.viewerOpen = true
     this.viewer.setVisible(true)
     this.grid.setVisible(false)
+    if (!this.textures.exists(`comic-${id}`)) {
+      this.caption.setText(UI.loading[this.state.lang])
+      this.watchPlate(id)
+    }
     this.showPlate()
     this.publish()
   }
@@ -345,7 +384,9 @@ export class GalleryScene extends Phaser.Scene {
     if (!entry) return
     const lang = this.state.lang
     if (this.textures.exists(`comic-${entry.id}`)) this.plate.setTexture(`comic-${entry.id}`)
-    this.fitScale = Math.min(660 / this.plate.width, 560 / this.plate.height)
+    else this.plate.setVisible(false)
+    if (this.textures.exists(`comic-${entry.id}`)) this.plate.setVisible(true)
+    this.fitScale = this.plate.width ? Math.min(660 / this.plate.width, 560 / this.plate.height) : 1
     this.plate.setPosition(W / 2, 500).setScale(this.zoomed ? this.fitScale * 1.45 : this.fitScale)
     const caption = lang === 'th' ? entry.captionTh : entry.captionEn
     const size = caption.length > 170 ? 22 : 24

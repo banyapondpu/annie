@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { backgroundKey, panelUrl, queuePlates } from '../art.js'
+import { backgroundKey, panelUrl } from '../art.js'
 import { createAudio } from '../audio.js'
 import {
   ACTORS,
@@ -44,6 +44,8 @@ import {
   walkFrameIndex,
   worldWidth,
 } from '../logic.js'
+import { assetsForState } from '../plates.js'
+import { whenReady } from '../loader.js'
 import { FONT, GROUND, H, INK_N, PAPER, W, addLangSound, inkText, line, paperButton, speakerName, typedInk } from '../ui.js'
 
 function figureHeight(id) {
@@ -64,14 +66,11 @@ export class PlayScene extends Phaser.Scene {
     super('play')
   }
 
-  preload() {
-    queuePlates(this.load, this.textures)
-  }
-
   create() {
     this.audio = this.registry.get('audio') || createAudio()
     this.registry.set('audio', this.audio)
     this.state = this.registry.get('state') || freshState()
+    if (!whenReady(this, assetsForState(this.state), () => this.scene.restart())) return
     this.locationId = this.state.location
     this.layout = layoutKey(this.state)
     this.pending = null
@@ -1611,6 +1610,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   update(_time, _delta) {
+    if (!this.player) return
     const worldW = worldWidth(this.locationId)
     const max = Math.max(0, worldW - W)
     const goal = Phaser.Math.Clamp(this.player.x - W / 2, 0, max)

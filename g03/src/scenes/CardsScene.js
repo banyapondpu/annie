@@ -1,5 +1,4 @@
 import Phaser from 'phaser'
-import { queuePlates } from '../art.js'
 import { createAudio } from '../audio.js'
 import {
   UI,
@@ -14,10 +13,6 @@ import { H, INK_N, PAPER, W, addLangSound, inkText, paperButton } from '../ui.js
 export class CardsScene extends Phaser.Scene {
   constructor() {
     super('cards')
-  }
-
-  preload() {
-    queuePlates(this.load, this.textures)
   }
 
   create() {

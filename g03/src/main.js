@@ -18,15 +18,9 @@ async function boot() {
   registerGameWorker()
   initLiff()
   if (document.fonts?.load) {
-    await Promise.race([
-      Promise.all([
-        document.fonts.load('400 32px "Noto Sans Thai"'),
-        document.fonts.load('700 48px "Noto Sans Thai"'),
-        document.fonts.load('800 64px "Noto Sans Thai"'),
-        document.fonts.ready,
-      ]),
-      new Promise((resolve) => setTimeout(resolve, 4000)),
-    ])
+    document.fonts.load('400 32px "Noto Sans Thai"')
+    document.fonts.load('700 48px "Noto Sans Thai"')
+    document.fonts.load('800 64px "Noto Sans Thai"')
   }
 
   const params = new URLSearchParams(location.search)

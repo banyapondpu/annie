@@ -2,8 +2,19 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { criticalAssetFiles } from '../src/plates.js'
 
 const dist = fileURLToPath(new URL('../dist', import.meta.url))
+const criticalFiles = criticalAssetFiles()
+
+function isCriticalPlate(name) {
+  if (!name.endsWith('.webp')) return true
+  const base = name.split('/').pop()
+  return criticalFiles.some((file) => {
+    const stem = file.replace(/\.webp$/, '')
+    return base === file || base.startsWith(`${stem}-`)
+  })
+}
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -25,7 +36,7 @@ for (const name of files) {
   hash.update(readFileSync(join(dist, name)))
 }
 const version = hash.digest('hex').slice(0, 12)
-const precache = ['./', './index.html', ...files.filter((name) => name !== 'index.html').map((name) => `./${name}`)]
+const precache = ['./', './index.html', ...files.filter((name) => name !== 'index.html' && isCriticalPlate(name)).map((name) => `./${name}`)]
 
 const source = `/* g03 asset cache ${version} */
 const CACHE = 'g03-${version}'

@@ -616,6 +616,31 @@ test('the service worker base stays under /g03 when the game is opened there', a
   assert.equal(gameBasePath('/g03/index.html'), '/g03/')
 })
 
+test('chapter plate groups cover every story plate once', async () => {
+  const { assetGroups, assetsNeededForChapter, criticalAssetFiles, referencedPlates } = await import('./plates.js')
+  const groups = assetGroups()
+  assert.equal(groups[0].id, 'critical')
+  assert.deepEqual(groups.slice(1).map((group) => group.id), Object.keys(CHAPTERS).slice(1))
+  const seen = new Map()
+  for (const group of groups) {
+    for (const asset of group.assets) {
+      assert.equal(seen.has(asset.key), false, `${asset.key} repeated`)
+      seen.set(asset.key, group.id)
+    }
+  }
+  for (const key of referencedPlates()) assert.equal(seen.has(key), true, key)
+  for (const id of PANEL_IDS) assert.equal(seen.has(`comic-${id}`), true, id)
+  const critical = new Set(groups[0].assets.map((asset) => asset.key))
+  assert.equal(critical.has('comic-title'), true)
+  for (const asset of assetsNeededForChapter('dusk')) assert.equal(critical.has(asset.key), true, asset.key)
+  assert.equal(critical.has('bg-entrance'), true)
+  assert.equal(critical.has('comic-merit'), false)
+  assert.equal(criticalAssetFiles().includes('title.webp'), true)
+  assert.equal(criticalAssetFiles().includes('merit.webp'), false)
+  const later = groups.find((group) => group.id === 'path')
+  assert.equal(later.assets.some((asset) => asset.key === 'sp-niwat'), false)
+})
+
 test('mood and arrival side follow the story', () => {
   assert.equal(moodFor(freshState()), 'dusk')
   assert.equal(moodFor({ beat: BEATS.findIndex((beat) => beat.id === 'rustle'), location: 'bait', done: false }), 'horror')
