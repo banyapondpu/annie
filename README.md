@@ -5,6 +5,7 @@ Tiny hyper-casual mobile web games. Each game lives in its own folder (`g01`, `g
 | Game | Folder | What it is |
 | --- | --- | --- |
 | Pretty, Please! | `g01/` | A cheerful border checkpoint. Check goofy travelers' papers, swipe right to approve, swipe left to deny. |
+| ซ้อนข้าวเหนียวมะม่วง · Mango Sticky Stack | `g02/` | A one-tap stacking game. Drop sticky rice and mango slabs, trim the overhang, and chase a taller stack. |
 | ศพล่อเสือ | `g03/` | A Thai and English interactive horror comic. Read the tale, look at the panels, and walk Khun Niwat between village places to talk. |
 
 ## Play g01
@@ -25,6 +26,18 @@ Production build: `npm run build` writes `g01/dist`.
 - Output Directory: `dist`
 
 `g01/vercel.json` sets the same build command and output directory.
+
+## Play g02
+
+```bash
+cd g02
+npm install
+npm run dev
+```
+
+Portrait phone layout. Thai and English, with a TH/EN toggle. Tap to drop each sliding slab. Best height is kept in the browser.
+
+Production build: `npm run build` writes `g02/dist`. On Vercel, set Root Directory to `g02`.
 
 ## Play g03
 
