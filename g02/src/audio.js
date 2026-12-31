@@ -120,5 +120,15 @@ export function createAudio() {
       tone(330, 0.12, 'triangle', 0.16, 220)
       tone(247, 0.2, 'sine', 0.14, null, 0.1)
     },
+    best() {
+      tone(392, 0.1, 'triangle', 0.2)
+      tone(523, 0.1, 'triangle', 0.2, null, 0.08)
+      tone(659, 0.12, 'triangle', 0.2, null, 0.16)
+      tone(784, 0.18, 'sine', 0.18, null, 0.26)
+    },
+    unlock() {
+      tone(494, 0.08, 'triangle', 0.16)
+      tone(740, 0.14, 'sine', 0.14, null, 0.08)
+    },
   }
 }

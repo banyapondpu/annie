@@ -247,10 +247,166 @@ export function ensureTextures(scene) {
     bit.generateTexture('mango-bit', 14, 12)
     bit.destroy()
   }
+  if (!scene.textures.exists('gold-bit')) {
+    const gold = scene.make.graphics({ add: false })
+    gold.fillStyle(0xf6c445, 1)
+    gold.fillCircle(7, 7, 6)
+    gold.generateTexture('gold-bit', 14, 14)
+    gold.destroy()
+  }
+  for (const kind of ['rice', 'mango']) {
+    for (const id of Object.keys(TOPPING_PAINT)) {
+      const key = slabTexture(kind, id)
+      if (scene.textures.exists(key)) continue
+      const g = scene.make.graphics({ add: false })
+      if (kind === 'mango') paintMangoSlab(g)
+      else paintRiceSlab(g)
+      paintTopping(g, id)
+      g.generateTexture(key, TEX_W, TEX_H)
+      g.destroy()
+    }
+  }
 }
 
-export function slabTexture(kind) {
-  return kind === 'mango' ? 'slab-mango' : 'slab-rice'
+export function slabTexture(kind, toppingId = null) {
+  const base = kind === 'mango' ? 'slab-mango' : 'slab-rice'
+  return toppingId ? `${base}-${toppingId}` : base
+}
+
+function paintCoconut(g, w, h) {
+  g.fillStyle(0xfffdf8, 0.95)
+  g.fillRoundedRect(18, 8, w - 36, 18, 8)
+  g.lineStyle(4, 0xffffff, 1)
+  g.beginPath()
+  g.moveTo(28, 12)
+  for (let x = 28; x < w - 28; x += 22) {
+    g.lineTo(x + 11, 22)
+    g.lineTo(x + 22, 12)
+  }
+  g.strokePath()
+  g.fillStyle(0xffffff, 1)
+  g.fillCircle(w * 0.28, 16, 5)
+  g.fillCircle(w * 0.52, 20, 4)
+  g.fillCircle(w * 0.7, 15, 5)
+}
+
+function paintSesame(g, w, h) {
+  const seeds = [36, 68, 102, 138, 174, 210, 246, 282, 318, 352]
+  for (let i = 0; i < seeds.length; i++) {
+    const x = seeds[i]
+    if (x > w - 18) continue
+    g.fillStyle(i % 2 ? 0xc9844a : 0xe8c27a, 1)
+    g.fillEllipse(x, 16 + (i % 3) * 5, 9, 5)
+    g.lineStyle(1, INK, 0.45)
+    g.strokeEllipse(x, 16 + (i % 3) * 5, 9, 5)
+  }
+}
+
+function paintMung(g, w, h) {
+  const beans = [40, 78, 116, 154, 192, 230, 268, 306, 344]
+  for (const x of beans) {
+    if (x > w - 18) continue
+    g.fillStyle(0xe6c84a, 1)
+    g.fillEllipse(x, 18, 12, 8)
+    g.fillStyle(0xf6e38a, 1)
+    g.fillEllipse(x - 2, 16, 5, 3)
+    g.lineStyle(1.5, INK, 0.5)
+    g.strokeEllipse(x, 18, 12, 8)
+  }
+}
+
+function paintPandan(g, w, h) {
+  g.fillStyle(0x5aa85c, 1)
+  g.fillTriangle(24, 22, 70, 8, 78, 24)
+  g.fillTriangle(w - 90, 10, w - 28, 20, w - 70, 26)
+  g.lineStyle(2, INK, 0.7)
+  g.strokeTriangle(24, 22, 70, 8, 78, 24)
+  g.fillStyle(0x7bc47f, 1)
+  g.fillRoundedRect(w * 0.38, 10, 70, 8, 4)
+  g.lineStyle(2, 0x3e8a4a, 1)
+  g.beginPath()
+  g.moveTo(w * 0.4, 14)
+  g.lineTo(w * 0.4 + 62, 14)
+  g.strokePath()
+}
+
+function paintButterfly(g, w, h) {
+  const spots = [48, 120, 200, 280, 340]
+  for (const x of spots) {
+    if (x > w - 20) continue
+    g.fillStyle(0x6b5bd6, 1)
+    g.fillEllipse(x - 7, 16, 12, 8)
+    g.fillEllipse(x + 7, 16, 12, 8)
+    g.fillStyle(0x9b8cff, 1)
+    g.fillCircle(x, 16, 4)
+    g.lineStyle(1.5, INK, 0.55)
+    g.strokeEllipse(x - 7, 16, 12, 8)
+    g.strokeEllipse(x + 7, 16, 12, 8)
+  }
+}
+
+const TOPPING_PAINT = {
+  coconut: paintCoconut,
+  sesame: paintSesame,
+  mung: paintMung,
+  pandan: paintPandan,
+  butterfly: paintButterfly,
+}
+
+export function paintTopping(g, id, w = TEX_W, h = TEX_H) {
+  TOPPING_PAINT[id]?.(g, w, h)
+}
+
+export function paintToppingIcon(g, id, x, y, locked = false) {
+  g.fillStyle(INK, 1)
+  g.fillCircle(x, y, 28)
+  g.fillStyle(locked ? 0xd9cfc4 : 0xfff6e4, 1)
+  g.fillCircle(x, y, 24)
+  if (locked) {
+    g.fillStyle(0x8a7a70, 1)
+    g.fillRoundedRect(x - 8, y - 2, 16, 12, 3)
+    g.lineStyle(3, 0x8a7a70, 1)
+    g.beginPath()
+    g.arc(x, y - 4, 7, Math.PI, 0, false)
+    g.strokePath()
+    return
+  }
+  if (id === 'coconut') {
+    g.fillStyle(0xffffff, 1)
+    g.fillEllipse(x, y + 2, 26, 14)
+    g.lineStyle(2, 0xd9cfc4, 1)
+    g.strokeEllipse(x, y + 2, 26, 14)
+  } else if (id === 'sesame') {
+    g.fillStyle(0xc9844a, 1)
+    g.fillEllipse(x - 7, y, 8, 5)
+    g.fillEllipse(x + 6, y - 4, 8, 5)
+    g.fillEllipse(x + 2, y + 6, 8, 5)
+  } else if (id === 'mung') {
+    g.fillStyle(0xe6c84a, 1)
+    g.fillEllipse(x - 6, y + 2, 11, 8)
+    g.fillEllipse(x + 7, y - 2, 11, 8)
+  } else if (id === 'pandan') {
+    g.fillStyle(0x5aa85c, 1)
+    g.fillTriangle(x - 14, y + 8, x, y - 12, x + 14, y + 8)
+  } else if (id === 'butterfly') {
+    g.fillStyle(0x6b5bd6, 1)
+    g.fillEllipse(x - 8, y, 14, 10)
+    g.fillEllipse(x + 8, y, 14, 10)
+    g.fillStyle(0xf6c445, 1)
+    g.fillCircle(x, y, 4)
+  }
+}
+
+export function makeToppingRow(scene, x, y, unlockedIds) {
+  const root = scene.add.container(x, y)
+  const ids = ['coconut', 'sesame', 'mung', 'pandan', 'butterfly']
+  const have = new Set(unlockedIds || [])
+  ids.forEach((id, i) => {
+    const g = scene.add.graphics()
+    paintToppingIcon(g, id, (i - 2) * 72, 0, !have.has(id))
+    root.add(g)
+  })
+  return root
 }
 
 export function makeHeroStack(scene, x, y) {

@@ -27,6 +27,22 @@ import {
   writeBest,
   writeLang,
   writeMute,
+  TOPPINGS_KEY,
+  allToppingsCollected,
+  bestLineHeight,
+  didBeatBest,
+  layersUntilNext,
+  milestoneAt,
+  nextMilestone,
+  nextUncollected,
+  persistUnlocks,
+  reachedMilestones,
+  readToppings,
+  remainingCopy,
+  runTopping,
+  toppingForPlacedLayer,
+  unlockSavedToppings,
+  writeToppings,
 } from './logic.js'
 
 function memoryStore(seed = {}) {
@@ -209,4 +225,73 @@ test('reduced motion reads the media query when it exists', () => {
   assert.equal(prefersReducedMotion(() => ({ matches: true })), true)
   assert.equal(prefersReducedMotion(() => ({ matches: false })), false)
   assert.equal(prefersReducedMotion(null), false)
+})
+
+test('milestones unlock every 10 layers and name the next goal', () => {
+  assert.deepEqual(reachedMilestones(9).map((item) => item.id), [])
+  assert.deepEqual(reachedMilestones(10).map((item) => item.id), ['coconut'])
+  assert.deepEqual(reachedMilestones(20).map((item) => item.id), ['coconut', 'sesame'])
+  assert.equal(milestoneAt(10).id, 'coconut')
+  assert.equal(milestoneAt(11), null)
+  assert.equal(milestoneAt(50).id, 'butterfly')
+  assert.equal(nextMilestone(0).id, 'coconut')
+  assert.equal(nextMilestone(10).id, 'sesame')
+  assert.equal(nextMilestone(49).id, 'butterfly')
+  assert.equal(nextMilestone(50), null)
+  assert.equal(runTopping(9), null)
+  assert.equal(runTopping(10).id, 'coconut')
+  assert.equal(runTopping(35).id, 'mung')
+  assert.equal(runTopping(50).id, 'butterfly')
+  assert.equal(toppingForPlacedLayer(10), null)
+  assert.equal(toppingForPlacedLayer(11).id, 'coconut')
+  assert.equal(toppingForPlacedLayer(21).id, 'sesame')
+})
+
+test('saved toppings unlock from run height and survive bad storage', () => {
+  assert.deepEqual(unlockSavedToppings([], 9), [])
+  assert.deepEqual(unlockSavedToppings([], 10), ['coconut'])
+  assert.deepEqual(unlockSavedToppings(['coconut'], 25), ['coconut', 'sesame'])
+  assert.deepEqual(unlockSavedToppings(['sesame', 'nope', 'sesame'], 0), ['sesame'])
+  assert.equal(nextUncollected([]).id, 'coconut')
+  assert.equal(nextUncollected(['coconut']).id, 'sesame')
+  assert.equal(nextUncollected(['coconut', 'sesame', 'mung', 'pandan', 'butterfly']), null)
+  assert.equal(layersUntilNext(0, []), 10)
+  assert.equal(layersUntilNext(12, ['coconut']), 8)
+  assert.equal(layersUntilNext(50, ['coconut', 'sesame', 'mung', 'pandan', 'butterfly']), 0)
+  assert.equal(allToppingsCollected(['coconut', 'sesame', 'mung', 'pandan']), false)
+  assert.equal(allToppingsCollected(['coconut', 'sesame', 'mung', 'pandan', 'butterfly']), true)
+  assert.match(remainingCopy(0, [], 'en'), /10 more layers to Coconut milk/)
+  assert.match(remainingCopy(0, [], 'th'), /อีก 10 ชั้นถึงกะทิ/)
+  assert.equal(remainingCopy(50, ['coconut', 'sesame', 'mung', 'pandan', 'butterfly'], 'en'), 'All toppings collected')
+
+  const store = memoryStore()
+  assert.deepEqual(readToppings(store), [])
+  assert.deepEqual(persistUnlocks(10, store), ['coconut'])
+  assert.deepEqual(readToppings(store), ['coconut'])
+  store.setItem(TOPPINGS_KEY, '{bad json')
+  assert.deepEqual(readToppings(store), [])
+  store.setItem(TOPPINGS_KEY, '{"unlocked":["mung","ghost"]}')
+  assert.deepEqual(readToppings(store), ['mung'])
+  writeToppings(['butterfly', 'coconut'], store)
+  assert.deepEqual(readToppings(store), ['coconut', 'butterfly'])
+
+  const broken = {
+    getItem() {
+      throw new Error('blocked')
+    },
+    setItem() {
+      throw new Error('blocked')
+    },
+  }
+  assert.deepEqual(readToppings(broken), [])
+  assert.deepEqual(writeToppings(['coconut'], broken), ['coconut'])
+  assert.deepEqual(persistUnlocks(20, broken), ['coconut', 'sesame'])
+})
+
+test('previous best line and celebration only apply when a best already exists', () => {
+  assert.equal(bestLineHeight(0), 0)
+  assert.equal(bestLineHeight(8), 8)
+  assert.equal(didBeatBest(4, 0), false)
+  assert.equal(didBeatBest(8, 8), false)
+  assert.equal(didBeatBest(9, 8), true)
 })

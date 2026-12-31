@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
-import { paintMarket } from '../art.js'
+import { makeToppingRow, paintMarket } from '../art.js'
 import { createAudio } from '../audio.js'
-import { formatScore, readLang, shareResult, shareText, t } from '../logic.js'
+import { formatScore, persistUnlocks, readLang, readToppings, remainingCopy, shareResult, shareText, t } from '../logic.js'
 import { COL, hitRect, text } from '../ui.js'
 
 export class OverScene extends Phaser.Scene {
@@ -14,6 +14,8 @@ export class OverScene extends Phaser.Scene {
     this.best = data?.best || 0
     this.isNew = !!data?.isNew
     this.lang = data?.lang || this.registry.get('lang') || readLang()
+    persistUnlocks(this.score)
+    this.unlocked = readToppings()
     this.audio = this.registry.get('audio') || createAudio()
     this.registry.set('audio', this.audio)
     this.reduced = !!this.registry.get('reducedMotion')
@@ -28,23 +30,29 @@ export class OverScene extends Phaser.Scene {
     this.add.graphics()
     const card = this.add.graphics()
     card.fillStyle(COL.ink, 1)
-    card.fillRoundedRect(48, 250, 624, 620, 36)
+    card.fillRoundedRect(48, 200, 624, 730, 36)
     card.fillStyle(COL.cream, 1)
-    card.fillRoundedRect(60, 262, 600, 596, 30)
+    card.fillRoundedRect(60, 212, 600, 706, 30)
 
-    text(this, 360, 330, t('gameOver', this.lang), 48, COL.inkCss)
-    text(this, 360, 430, formatScore(this.score), 88, COL.inkCss)
-    text(this, 360, 500, t('height', this.lang), 24, COL.canalCss)
+    text(this, 360, 268, t('gameOver', this.lang), 44, COL.inkCss)
+    text(this, 360, 350, formatScore(this.score), 80, COL.inkCss)
+    text(this, 360, 412, t('height', this.lang), 22, COL.canalCss)
     const bestColor = this.isNew ? COL.mangoCss : COL.inkCss
-    text(this, 360, 570, `${t('best', this.lang)}  ${formatScore(this.best)}`, 30, bestColor)
+    text(this, 360, 468, `${t('best', this.lang)}  ${formatScore(this.best)}`, 28, bestColor)
     if (this.isNew && this.score > 0) {
-      const badge = text(this, 360, 624, t('newBest', this.lang), 28, COL.blushCss)
+      const badge = text(this, 360, 512, t('newBest', this.lang), 26, COL.blushCss)
       if (!this.reduced) {
         this.tweens.add({ targets: badge, scale: 1.08, duration: 420, yoyo: true, repeat: -1 })
       }
     }
+    text(this, 360, 560, t('collection', this.lang), 20, COL.canalCss, { weight: '500' })
+    makeToppingRow(this, 360, 618, this.unlocked)
+    text(this, 360, 680, remainingCopy(this.score, this.unlocked, this.lang), 22, COL.inkCss, {
+      wrap: 540,
+      weight: '500',
+    })
 
-    const retry = text(this, 360, 980, t('retry', this.lang), 36, COL.creamCss, {
+    const retry = text(this, 360, 990, t('retry', this.lang), 36, COL.creamCss, {
       stroke: COL.canalCss,
       strokeWidth: 8,
     })
@@ -158,7 +166,13 @@ export class OverScene extends Phaser.Scene {
         scene.sawUp = true
         scene.scene.start('play')
       },
-      state: () => ({ score: scene.score, best: scene.best, isNew: scene.isNew, lang: scene.lang }),
+      state: () => ({
+        score: scene.score,
+        best: scene.best,
+        isNew: scene.isNew,
+        lang: scene.lang,
+        unlocked: scene.unlocked,
+      }),
     }
   }
 }

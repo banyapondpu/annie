@@ -8,17 +8,23 @@ import {
   SLAB_H,
   WORLD_W,
   baseSlab,
+  bestLineHeight,
   clampSlabX,
+  didBeatBest,
   formatScore,
+  milestoneAt,
   nextCombo,
   perfectLabel,
+  persistUnlocks,
   readBest,
   readLang,
   resolveDrop,
+  runTopping,
   slabKind,
   slideStep,
   speedForHeight,
   t,
+  unlockBanner,
   widthForNextSlab,
   writeBest,
 } from '../logic.js'
@@ -27,12 +33,17 @@ import { COL, hitRect, text } from '../ui.js'
 const BASE_Y = 1088
 const FOCUS_Y = 760
 const DROP_GAP = 10
+const LAYER_STEP = SLAB_H + DROP_GAP
 const POOL_TRIM = 10
 
-function showSlab(img, kind, texX, w) {
-  img.setTexture(slabTexture(kind))
+function showSlab(img, kind, texX, w, toppingId = null) {
+  img.setTexture(slabTexture(kind, toppingId))
   img.setOrigin(0, 0.5)
   img.setCrop(texX, 0, w, SLAB_H)
+}
+
+function layerY(height) {
+  return BASE_Y - Math.max(0, height) * LAYER_STEP
 }
 
 export class PlayScene extends Phaser.Scene {
@@ -55,6 +66,8 @@ export class PlayScene extends Phaser.Scene {
     this.trimPool = []
     this.ending = false
     this.nextWidth = ORIGINAL_WIDTH
+    this.celebratedBest = false
+    this.runToppingId = null
 
     ensureTextures(this)
     this.bg = this.add.graphics().setDepth(0)
@@ -67,6 +80,7 @@ export class PlayScene extends Phaser.Scene {
     this.buildHud()
     this.buildPools()
     this.placeBase()
+    this.drawBestLine()
     this.spawnMover()
 
     this.input.on('pointerdown', (pointer) => this.onDown(pointer))
@@ -101,7 +115,7 @@ export class PlayScene extends Phaser.Scene {
     this.heightLabel = text(this, 360, 46, t('height', this.lang), 18, COL.canalCss, { weight: '500' }).setDepth(22)
     this.scoreText = text(this, 360, 78, '0', 36, COL.inkCss).setDepth(22)
     this.comboText = text(this, 640, 62, '', 22, COL.mangoCss, { originX: 1 }).setDepth(22)
-    this.hint = text(this, 360, 1228, t('tapDrop', this.lang), 24, COL.creamCss, {
+    this.hint = text(this, 360, 168, t('tapDrop', this.lang), 22, COL.creamCss, {
       stroke: COL.canalCss,
       strokeWidth: 6,
     }).setDepth(22)
@@ -128,6 +142,16 @@ export class PlayScene extends Phaser.Scene {
         emitting: false,
       })
       .setDepth(12)
+    this.bestBits = this.add
+      .particles(0, 0, 'gold-bit', {
+        speed: { min: 80, max: 260 },
+        angle: { min: 200, max: 340 },
+        scale: { start: 1, end: 0 },
+        lifespan: 620,
+        gravityY: 240,
+        emitting: false,
+      })
+      .setDepth(28)
 
     for (let i = 0; i < POOL_TRIM; i++) {
       const img = this.add.image(0, 0, 'slab-rice').setVisible(false).setActive(false).setDepth(8)
@@ -150,12 +174,34 @@ export class PlayScene extends Phaser.Scene {
     paintLeafPlate(this.leaf, WORLD_W / 2, BASE_Y + 28, Math.max(this.top.w, 220))
   }
 
-  makeSlab(x, y, w, kindIndex, texX) {
+  makeSlab(x, y, w, kindIndex, texX, toppingId = null) {
     const kind = slabKind(kindIndex)
-    const img = this.add.image(x, y, slabTexture(kind))
-    showSlab(img, kind, texX, w)
+    const img = this.add.image(x, y, slabTexture(kind, toppingId))
+    showSlab(img, kind, texX, w, toppingId)
     this.world.add(img)
-    return { img, x, y, w, kind, kindIndex, texX }
+    return { img, x, y, w, kind, kindIndex, texX, toppingId }
+  }
+
+  drawBestLine() {
+    const mark = bestLineHeight(this.bestAtStart)
+    if (!mark) return
+    const y = layerY(mark)
+    const g = this.add.graphics()
+    g.lineStyle(3, COL.mango, 0.95)
+    for (let x = 36; x < 684; x += 22) {
+      g.beginPath()
+      g.moveTo(x, y)
+      g.lineTo(Math.min(684, x + 12), y)
+      g.strokePath()
+    }
+    this.world.add(g)
+    const label = text(this, 48, y - 16, t('best', this.lang), 18, COL.mangoCss, {
+      originX: 0,
+      stroke: COL.creamCss,
+      strokeWidth: 5,
+    })
+    this.world.add(label)
+    this.bestLine = { g, label, y }
   }
 
   spawnMover() {
@@ -164,7 +210,9 @@ export class PlayScene extends Phaser.Scene {
     const y = this.top.y - SLAB_H - DROP_GAP
     const x = this.dir > 0 ? PLAY_LEFT : PLAY_RIGHT - w
     const texX = (ORIGINAL_WIDTH - w) / 2
-    this.mover = this.makeSlab(x, y, w, nextIndex, texX)
+    const topping = runTopping(this.height)
+    this.runToppingId = topping?.id || null
+    this.mover = this.makeSlab(x, y, w, nextIndex, texX, this.runToppingId)
     this.speed = speedForHeight(this.height)
     this.mode = 'play'
   }
@@ -211,10 +259,11 @@ export class PlayScene extends Phaser.Scene {
     mover.w = placedW
     mover.texX = texX
     mover.img.x = placedX
-    showSlab(mover.img, mover.kind, texX, placedW)
+    showSlab(mover.img, mover.kind, texX, placedW, mover.toppingId)
     this.slabs.push(mover)
     this.top = mover
     this.height += 1
+    this.hint.setVisible(false)
     this.combo = nextCombo(this.combo, result.perfect)
     this.nextWidth = widthForNextSlab(placedW, this.combo)
     this.scoreText.setText(formatScore(this.height))
@@ -239,12 +288,59 @@ export class PlayScene extends Phaser.Scene {
       this.shake()
     }
 
+    this.maybeCelebrateBest()
+    this.maybeUnlockTopping()
+    persistUnlocks(this.height)
+
     this.redrawLeaf()
     this.followStack()
     this.paintBg()
     this.time.delayedCall(this.reduced ? 40 : 90, () => {
-      if (this.ending) return
+      if (this.ending || this.mover) return
       this.spawnMover()
+    })
+  }
+
+  maybeCelebrateBest() {
+    if (this.celebratedBest || !didBeatBest(this.height, this.bestAtStart)) return
+    this.celebratedBest = true
+    this.audio.best()
+    if (!this.reduced) {
+      this.bestBits.explode(18, 360, 240)
+      try {
+        navigator.vibrate?.(30)
+      } catch {
+        /* optional */
+      }
+    }
+    this.showBanner(t('newBest', this.lang), 248, COL.mangoCss)
+  }
+
+  maybeUnlockTopping() {
+    const hit = milestoneAt(this.height)
+    if (!hit) return
+    this.audio.unlock()
+    this.showBanner(unlockBanner(hit.id, this.lang), 308, COL.canalCss)
+  }
+
+  showBanner(label, y, color) {
+    const popup = text(this, 360, y, label, 32, COL.creamCss, {
+      stroke: color,
+      strokeWidth: 8,
+      wrap: 640,
+    }).setDepth(31)
+    if (this.reduced) {
+      this.time.delayedCall(700, () => popup.destroy())
+      return
+    }
+    popup.setScale(0.75)
+    this.tweens.add({ targets: popup, scale: 1, duration: 160, ease: 'Back.easeOut' })
+    this.tweens.add({
+      targets: popup,
+      alpha: 0,
+      delay: 780,
+      duration: 220,
+      onComplete: () => popup.destroy(),
     })
   }
 
@@ -260,6 +356,7 @@ export class PlayScene extends Phaser.Scene {
       mover.img.setVisible(false)
     }
     const best = writeBest(this.height)
+    persistUnlocks(this.height)
     this.audio.over()
     this.time.delayedCall(this.reduced ? 280 : 720, () => {
       this.scene.start('over', {
@@ -275,7 +372,7 @@ export class PlayScene extends Phaser.Scene {
     const img = this.trimPool.find((item) => !item.active)
     if (!img) return
     const texX = Phaser.Math.Clamp(source.texX + (trim.x - source.x), 0, Math.max(0, ORIGINAL_WIDTH - trim.w))
-    showSlab(img, source.kind, texX, trim.w)
+    showSlab(img, source.kind, texX, trim.w, source.toppingId)
     img.setPosition(trim.x, source.y)
     img.setAngle(0)
     img.setAlpha(1)
@@ -418,6 +515,11 @@ export class PlayScene extends Phaser.Scene {
       nextWidth: this.nextWidth,
       moverX: this.mover?.x ?? null,
       lang: this.lang,
+      topping: this.runToppingId,
+      moverTopping: this.mover?.toppingId || null,
+      celebratedBest: this.celebratedBest,
+      bestAtStart: this.bestAtStart,
+      bestLine: bestLineHeight(this.bestAtStart),
     }
   }
 
@@ -430,7 +532,11 @@ export class PlayScene extends Phaser.Scene {
         scene.tryDrop()
         return scene.debugState()
       },
-      dropPerfect: () => scene.debugDrop(0),
+      dropPerfect: () => {
+        const state = scene.debugDrop(0)
+        if (scene.mode === 'resolve' && !scene.ending && !scene.mover) scene.spawnMover()
+        return scene.debugState()
+      },
       dropOffset: (dx) => scene.debugDrop(dx),
       miss: () => {
         if (!scene.mover || !scene.top) return scene.debugState()
@@ -440,6 +546,16 @@ export class PlayScene extends Phaser.Scene {
         return scene.debugState()
       },
       state: () => scene.debugState(),
+      dropPerfects: (n) => {
+        const count = Math.max(0, Math.floor(Number(n) || 0))
+        for (let i = 0; i < count; i++) {
+          if (!scene.mover) scene.spawnMover()
+          scene.debugDrop(0)
+          if (scene.ending) break
+          if (!scene.mover) scene.spawnMover()
+        }
+        return scene.debugState()
+      },
     }
   }
 }

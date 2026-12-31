@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
-import { makeHeroStack, paintMarket } from '../art.js'
+import { makeHeroStack, makeToppingRow, paintMarket } from '../art.js'
 import { createAudio } from '../audio.js'
-import { formatScore, readBest, readLang, t, writeLang } from '../logic.js'
+import { formatScore, readBest, readLang, readToppings, remainingCopy, t, writeLang } from '../logic.js'
 import { COL, hitRect, text } from '../ui.js'
 
 export class TitleScene extends Phaser.Scene {
@@ -34,11 +34,19 @@ export class TitleScene extends Phaser.Scene {
     this.title = text(this, 360, 168, '', 52, COL.inkCss, { wrap: 640, stroke: COL.creamCss, strokeWidth: 8 })
     this.sub = text(this, 360, 248, '', 26, COL.canalCss)
     this.tag = text(this, 360, 300, '', 22, COL.inkCss, { wrap: 600, weight: '500' })
-    this.start = text(this, 360, 1048, '', 40, COL.creamCss, {
+    this.start = text(this, 360, 1088, '', 40, COL.creamCss, {
       stroke: COL.canalCss,
       strokeWidth: 8,
     })
-    this.best = text(this, 360, 1136, '', 28, COL.inkCss)
+    this.best = text(this, 360, 1168, '', 28, COL.inkCss)
+    this.collectPanel = this.add.graphics().setDepth(6)
+    this.collectPanel.fillStyle(COL.cream, 0.94)
+    this.collectPanel.fillRoundedRect(48, 828, 624, 176, 28)
+    this.collectPanel.lineStyle(3, COL.ink, 1)
+    this.collectPanel.strokeRoundedRect(48, 828, 624, 176, 28)
+    this.collectLabel = text(this, 360, 858, '', 20, COL.canalCss, { weight: '500' }).setDepth(7)
+    this.toppingRow = makeToppingRow(this, 360, 910, readToppings()).setDepth(7)
+    this.remain = text(this, 360, 968, '', 22, COL.inkCss, { wrap: 580, weight: '500' }).setDepth(7)
 
     this.buildChrome()
     this.refresh()
@@ -125,6 +133,10 @@ export class TitleScene extends Phaser.Scene {
     this.tag.setText(t('tagline', lang))
     this.start.setText(t('tapStart', lang))
     this.best.setText(`${t('best', lang)}  ${formatScore(readBest())}`)
+    this.collectLabel.setText(t('collection', lang))
+    this.remain.setText(remainingCopy(0, readToppings(), lang))
+    this.toppingRow.destroy(true)
+    this.toppingRow = makeToppingRow(this, 360, 910, readToppings()).setDepth(7)
     this.paintLang(this.thBtn, lang === 'th')
     this.paintLang(this.enBtn, lang === 'en')
     this.drawMute()

@@ -14,6 +14,17 @@ export const PLAY_RIGHT = 704
 const BEST_KEY = 'g02-mango-sticky-stack-best'
 const LANG_KEY = 'g02-mango-sticky-stack-lang'
 const MUTE_KEY = 'g02-mango-sticky-stack-mute'
+export const TOPPINGS_KEY = 'g02-mango-sticky-stack-toppings'
+
+export const TOPPINGS = [
+  { id: 'coconut', at: 10, th: 'กะทิ', en: 'Coconut milk' },
+  { id: 'sesame', at: 20, th: 'งาคั่ว', en: 'Toasted sesame' },
+  { id: 'mung', at: 30, th: 'ถั่วทอง', en: 'Mung beans' },
+  { id: 'pandan', at: 40, th: 'ใบเตย', en: 'Pandan' },
+  { id: 'butterfly', at: 50, th: 'ดอกอัญชัน', en: 'Butterfly pea' },
+]
+
+const TOPPING_IDS = TOPPINGS.map((item) => item.id)
 
 export const COPY = {
   title: { th: 'ซ้อนข้าวเหนียวมะม่วง', en: 'Mango Sticky Stack' },
@@ -35,6 +46,9 @@ export const COPY = {
   unmute: { th: 'เปิดเสียง', en: 'Sound' },
   langTh: { th: 'TH', en: 'TH' },
   langEn: { th: 'EN', en: 'EN' },
+  unlocked: { th: 'ปลดล็อก', en: 'Unlocked' },
+  collection: { th: 'ท็อปปิง', en: 'Toppings' },
+  allToppings: { th: 'ครบทุกท็อปปิงแล้ว', en: 'All toppings collected' },
 }
 
 export function t(key, lang) {
@@ -280,4 +294,130 @@ export function prefersReducedMotion(media = globalThis.matchMedia) {
   } catch {
     return false
   }
+}
+
+export function toppingById(id) {
+  return TOPPINGS.find((item) => item.id === id) || null
+}
+
+export function toppingName(id, lang) {
+  const item = toppingById(id)
+  if (!item) return ''
+  return item[lang] || item.en
+}
+
+export function reachedMilestones(height) {
+  const h = Math.max(0, Math.floor(Number(height) || 0))
+  return TOPPINGS.filter((item) => h >= item.at)
+}
+
+export function milestoneAt(height) {
+  const h = Math.max(0, Math.floor(Number(height) || 0))
+  return TOPPINGS.find((item) => item.at === h) || null
+}
+
+export function runTopping(height) {
+  const reached = reachedMilestones(height)
+  return reached.length ? reached[reached.length - 1] : null
+}
+
+export function toppingForPlacedLayer(layer) {
+  const n = Math.max(0, Math.floor(Number(layer) || 0))
+  return runTopping(n - 1)
+}
+
+export function nextMilestone(height) {
+  const h = Math.max(0, Math.floor(Number(height) || 0))
+  return TOPPINGS.find((item) => h < item.at) || null
+}
+
+export function normalizeToppings(value) {
+  let list = value
+  if (typeof list === 'string') {
+    try {
+      list = JSON.parse(list)
+    } catch {
+      return []
+    }
+  }
+  if (list && !Array.isArray(list) && Array.isArray(list.unlocked)) list = list.unlocked
+  if (!Array.isArray(list)) return []
+  const seen = new Set()
+  const out = []
+  for (const id of list) {
+    if (!TOPPING_IDS.includes(id) || seen.has(id)) continue
+    seen.add(id)
+    out.push(id)
+  }
+  return TOPPING_IDS.filter((id) => seen.has(id))
+}
+
+export function unlockSavedToppings(saved, height) {
+  const have = new Set(normalizeToppings(saved))
+  for (const item of reachedMilestones(height)) have.add(item.id)
+  return TOPPING_IDS.filter((id) => have.has(id))
+}
+
+export function nextUncollected(saved) {
+  const have = new Set(normalizeToppings(saved))
+  return TOPPINGS.find((item) => !have.has(item.id)) || null
+}
+
+export function layersUntilNext(height, saved) {
+  const next = nextUncollected(saved)
+  if (!next) return 0
+  const h = Math.max(0, Math.floor(Number(height) || 0))
+  return Math.max(0, next.at - h)
+}
+
+export function allToppingsCollected(saved) {
+  return normalizeToppings(saved).length === TOPPINGS.length
+}
+
+export function remainingCopy(height, saved, lang) {
+  if (allToppingsCollected(saved)) return t('allToppings', lang)
+  const next = nextUncollected(saved)
+  const left = layersUntilNext(height, saved)
+  const name = toppingName(next.id, lang)
+  if (lang === 'th') return `อีก ${left} ชั้นถึง${name}`
+  return `${left} more ${left === 1 ? 'layer' : 'layers'} to ${name}`
+}
+
+export function unlockBanner(id, lang) {
+  return `${t('unlocked', lang)}  ${toppingName(id, lang)}`
+}
+
+export function readToppings(storage) {
+  try {
+    const store = storageOf(storage)
+    if (!store) return []
+    return normalizeToppings(store.getItem(TOPPINGS_KEY))
+  } catch {
+    return []
+  }
+}
+
+export function writeToppings(ids, storage) {
+  const next = normalizeToppings(ids)
+  try {
+    storageOf(storage)?.setItem(TOPPINGS_KEY, JSON.stringify(next))
+  } catch {
+    /* private mode or missing storage */
+  }
+  return next
+}
+
+export function persistUnlocks(height, storage) {
+  return writeToppings(unlockSavedToppings(readToppings(storage), height), storage)
+}
+
+export function didBeatBest(height, previousBest) {
+  const prev = Math.max(0, Math.floor(Number(previousBest) || 0))
+  const h = Math.max(0, Math.floor(Number(height) || 0))
+  return prev > 0 && h > prev
+}
+
+export function bestLineHeight(previousBest) {
+  const prev = Math.max(0, Math.floor(Number(previousBest) || 0))
+  return prev > 0 ? prev : 0
 }
