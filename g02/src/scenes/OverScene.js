@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import { makeToppingRow, paintMarket } from '../art.js'
 import { createAudio } from '../audio.js'
 import { formatScore, persistUnlocks, readLang, readToppings, remainingCopy, shareResult, shareText, t } from '../logic.js'
-import { COL, hitRect, text } from '../ui.js'
+import { COL, makeButton, makeMuteButton, text, touchMin } from '../ui.js'
 
 export class OverScene extends Phaser.Scene {
   constructor() {
@@ -19,6 +19,7 @@ export class OverScene extends Phaser.Scene {
     this.audio = this.registry.get('audio') || createAudio()
     this.registry.set('audio', this.audio)
     this.reduced = !!this.registry.get('reducedMotion')
+    this.minTouch = touchMin(this)
     this.canRetry = false
     this.sawUp = !this.input.activePointer?.isDown
     this.sharing = false
@@ -27,76 +28,61 @@ export class OverScene extends Phaser.Scene {
     paintMarket(bg, this.score)
     this.add.rectangle(360, 640, 720, 1280, 0x3a2a28, 0.22)
 
-    this.add.graphics()
     const card = this.add.graphics()
     card.fillStyle(COL.ink, 1)
-    card.fillRoundedRect(48, 200, 624, 730, 36)
+    card.fillRoundedRect(48, 168, 624, 700, 36)
     card.fillStyle(COL.cream, 1)
-    card.fillRoundedRect(60, 212, 600, 706, 30)
+    card.fillRoundedRect(60, 180, 600, 676, 30)
 
-    text(this, 360, 268, t('gameOver', this.lang), 44, COL.inkCss)
-    text(this, 360, 350, formatScore(this.score), 80, COL.inkCss)
-    text(this, 360, 412, t('height', this.lang), 22, COL.canalCss)
+    text(this, 360, 232, t('gameOver', this.lang), 44, COL.inkCss)
+    text(this, 360, 312, formatScore(this.score), 76, COL.inkCss)
+    text(this, 360, 370, t('height', this.lang), 22, COL.canalCss)
     const bestColor = this.isNew ? COL.mangoCss : COL.inkCss
-    text(this, 360, 468, `${t('best', this.lang)}  ${formatScore(this.best)}`, 28, bestColor)
+    text(this, 360, 422, `${t('best', this.lang)}  ${formatScore(this.best)}`, 28, bestColor)
     if (this.isNew && this.score > 0) {
-      const badge = text(this, 360, 512, t('newBest', this.lang), 26, COL.blushCss)
+      const badge = text(this, 360, 464, t('newBest', this.lang), 26, COL.blushCss)
       if (!this.reduced) {
         this.tweens.add({ targets: badge, scale: 1.08, duration: 420, yoyo: true, repeat: -1 })
       }
     }
-    text(this, 360, 560, t('collection', this.lang), 20, COL.canalCss, { weight: '500' })
-    makeToppingRow(this, 360, 618, this.unlocked)
-    text(this, 360, 680, remainingCopy(this.score, this.unlocked, this.lang), 22, COL.inkCss, {
+    text(this, 360, 512, t('collection', this.lang), 20, COL.canalCss, { weight: '500' })
+    makeToppingRow(this, 360, 568, this.unlocked)
+    text(this, 360, 628, remainingCopy(this.score, this.unlocked, this.lang), 22, COL.inkCss, {
       wrap: 540,
       weight: '500',
     })
 
-    const retry = text(this, 360, 990, t('retry', this.lang), 36, COL.creamCss, {
-      stroke: COL.canalCss,
-      strokeWidth: 8,
+    const btnH = Math.max(88, this.minTouch)
+    this.retryBtn = makeButton(this, 360, 930, 440, btnH, t('retry', this.lang), () => this.retry(), {
+      kind: 'primary',
+      reduced: this.reduced,
+      depth: 12,
+      size: 32,
+      enabled: () => this.canRetry && this.sawUp,
     })
-    if (!this.reduced) {
-      this.tweens.add({
-        targets: retry,
-        scale: 1.05,
-        duration: 640,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-      })
-    }
-
-    this.shareLabel = text(this, 360, 1090, t('share', this.lang), 28, COL.inkCss)
-    const shareHit = hitRect(this, 360, 1090, 220, 64).setDepth(5)
-    shareHit.on('pointerdown', (pointer) => {
-      pointer.event?.stopPropagation?.()
-      this.share()
+    this.shareBtn = makeButton(this, 200, 1048, 250, btnH, t('share', this.lang), () => this.share(), {
+      reduced: this.reduced,
+      depth: 12,
+      size: 28,
+    })
+    this.homeBtn = makeButton(this, 520, 1048, 250, btnH, t('home', this.lang), () => this.goHome(), {
+      reduced: this.reduced,
+      depth: 12,
+      size: 28,
+      enabled: () => this.canRetry,
     })
 
-    this.home = text(this, 360, 1188, t('home', this.lang), 24, COL.inkCss)
-    const homeHit = hitRect(this, 360, 1188, 200, 56).setDepth(5)
-    homeHit.on('pointerdown', (pointer) => {
-      pointer.event?.stopPropagation?.()
-      if (!this.canRetry) return
-      this.audio.resume()
-      this.scene.start('title')
+    const muteSize = Math.max(72, this.minTouch)
+    this.muteBtn = makeMuteButton(this, 28 + muteSize / 2, 28 + muteSize / 2, () => this.toggleMute(), {
+      size: muteSize,
+      reduced: this.reduced,
+      depth: 20,
     })
+    this.muteBtn.drawIcon(this.audio.muted)
 
-    this.muteBtn = this.add.container(64, 56).setDepth(20)
-    this.muteG = this.add.graphics()
-    const muteHit = hitRect(this, 0, 0, 72, 56)
-    this.muteBtn.add([this.muteG, muteHit])
-    muteHit.on('pointerdown', (pointer) => {
-      pointer.event?.stopPropagation?.()
-      this.audio.resume()
-      this.audio.toggle()
-      this.drawMute()
-    })
-    this.drawMute()
-
-    this.input.on('pointerup', () => {
+    this.input.on('pointerup', (pointer) => {
       this.sawUp = true
+      this.onUp(pointer)
     })
     this.retryTimer = window.setTimeout(() => {
       this.canRetry = true
@@ -104,42 +90,31 @@ export class OverScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       window.clearTimeout(this.retryTimer)
     })
-    this.input.on('pointerdown', (pointer) => this.onDown(pointer))
     this.publish()
   }
 
-  drawMute() {
-    const g = this.muteG
-    g.clear()
-    g.fillStyle(COL.ink, 1)
-    g.fillCircle(0, 0, 24)
-    g.fillStyle(COL.cream, 1)
-    g.fillRoundedRect(-12, -5, 7, 10, 2)
-    g.fillTriangle(-6, -6, -6, 6, 5, 10)
-    g.fillTriangle(-6, -6, 5, 10, 5, -10)
-    g.lineStyle(2.5, COL.cream, 1)
-    if (this.audio.muted) {
-      g.beginPath()
-      g.moveTo(8, -8)
-      g.lineTo(16, 8)
-      g.moveTo(16, -8)
-      g.lineTo(8, 8)
-      g.strokePath()
-    } else {
-      g.beginPath()
-      g.arc(6, 0, 7, -0.8, 0.8, false)
-      g.strokePath()
-    }
+  toggleMute() {
+    this.audio.toggle()
+    this.muteBtn.drawIcon(this.audio.muted)
   }
 
-  onDown(pointer) {
+  retry() {
     if (!this.canRetry || !this.sawUp) return
-    if (this.muteBtn.getBounds().contains(pointer.x, pointer.y)) return
-    if (pointer.y > 1050 && pointer.y < 1130) return
-    if (pointer.y > 1150) return
+    this.scene.start('play')
+  }
+
+  goHome() {
+    if (!this.canRetry) return
+    this.scene.start('title')
+  }
+
+  onUp(pointer) {
+    if (!this.canRetry || !this.sawUp) return
+    if (this.muteBtn.contains(pointer) || this.shareBtn.contains(pointer) || this.homeBtn.contains(pointer)) return
+    if (this.retryBtn.contains(pointer)) return
     this.audio.resume()
     this.audio.tap()
-    this.scene.start('play')
+    this.retry()
   }
 
   async share() {
@@ -151,7 +126,7 @@ export class OverScene extends Phaser.Scene {
       text: shareText(this.score, this.best, this.lang),
     })
     if (result.ok) {
-      this.shareLabel.setText(result.method === 'clipboard' ? t('copied', this.lang) : t('shared', this.lang))
+      this.shareBtn.setLabel(result.method === 'clipboard' ? t('copied', this.lang) : t('shared', this.lang))
     }
     this.sharing = false
   }

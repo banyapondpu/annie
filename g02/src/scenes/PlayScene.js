@@ -28,7 +28,7 @@ import {
   widthForNextSlab,
   writeBest,
 } from '../logic.js'
-import { COL, hitRect, text } from '../ui.js'
+import { COL, makeMuteButton, text, touchMin } from '../ui.js'
 
 const BASE_Y = 1088
 const FOCUS_Y = 760
@@ -96,26 +96,25 @@ export class PlayScene extends Phaser.Scene {
   }
 
   buildHud() {
+    const muteSize = Math.max(72, touchMin(this))
+    const hudH = Math.max(92, muteSize + 16)
     const panel = this.add.graphics().setDepth(20)
     panel.fillStyle(COL.cream, 0.94)
-    panel.fillRoundedRect(16, 16, 688, 92, 24)
+    panel.fillRoundedRect(16, 16, 688, hudH, 24)
     panel.lineStyle(3, COL.ink, 1)
-    panel.strokeRoundedRect(16, 16, 688, 92, 24)
+    panel.strokeRoundedRect(16, 16, 688, hudH, 24)
 
-    this.muteBtn = this.add.container(64, 62).setDepth(24)
-    this.muteG = this.add.graphics()
-    const muteHit = hitRect(this, 0, 0, 72, 56)
-    this.muteBtn.add([this.muteG, muteHit])
-    muteHit.on('pointerdown', (pointer) => {
-      pointer.event?.stopPropagation?.()
-      this.toggleMute()
+    this.muteBtn = makeMuteButton(this, 28 + muteSize / 2, 16 + hudH / 2, () => this.toggleMute(), {
+      size: muteSize,
+      reduced: this.reduced,
+      depth: 24,
     })
-    this.drawMute()
+    this.muteBtn.drawIcon(this.audio.muted)
 
     this.heightLabel = text(this, 360, 46, t('height', this.lang), 18, COL.canalCss, { weight: '500' }).setDepth(22)
     this.scoreText = text(this, 360, 78, '0', 36, COL.inkCss).setDepth(22)
     this.comboText = text(this, 640, 62, '', 22, COL.mangoCss, { originX: 1 }).setDepth(22)
-    this.hint = text(this, 360, 168, t('tapDrop', this.lang), 22, COL.creamCss, {
+    this.hint = text(this, 360, 28 + hudH, t('tapDrop', this.lang), 22, COL.creamCss, {
       stroke: COL.canalCss,
       strokeWidth: 6,
     }).setDepth(22)
@@ -227,7 +226,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   onDown(pointer) {
-    if (this.muteBtn.getBounds().contains(pointer.x, pointer.y)) return
+    if (this.muteBtn.contains(pointer)) return
     this.tryDrop()
   }
 
@@ -467,34 +466,8 @@ export class PlayScene extends Phaser.Scene {
   }
 
   toggleMute() {
-    this.audio.resume()
     this.audio.toggle()
-    this.drawMute()
-    if (!this.audio.muted) this.audio.tap()
-  }
-
-  drawMute() {
-    const g = this.muteG
-    g.clear()
-    g.fillStyle(COL.ink, 1)
-    g.fillCircle(0, 0, 24)
-    g.fillStyle(COL.cream, 1)
-    g.fillRoundedRect(-12, -5, 7, 10, 2)
-    g.fillTriangle(-6, -6, -6, 6, 5, 10)
-    g.fillTriangle(-6, -6, 5, 10, 5, -10)
-    g.lineStyle(2.5, COL.cream, 1)
-    if (this.audio.muted) {
-      g.beginPath()
-      g.moveTo(8, -8)
-      g.lineTo(16, 8)
-      g.moveTo(16, -8)
-      g.lineTo(8, 8)
-      g.strokePath()
-    } else {
-      g.beginPath()
-      g.arc(6, 0, 7, -0.8, 0.8, false)
-      g.strokePath()
-    }
+    this.muteBtn.drawIcon(this.audio.muted)
   }
 
   debugDrop(offset = 0) {
